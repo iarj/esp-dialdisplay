@@ -1,0 +1,214 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Selectează dispozitivul ESPHome ESP DialDisplay",
+        "description": "Selectează acțiunea ESPHome care returnează manifestul runtime ESP DialDisplay.",
+        "data": {
+          "manifest_action": "Acțiunea ESPHome pentru manifestul runtime"
+        }
+      },
+      "device": {
+        "title": "Denumește dispozitivul ESP DialDisplay",
+        "description": "Alege numele din Home Assistant pentru dispozitivul părinte ESP DialDisplay. Dispozitivul se adaugă fără pagini configurate; paginile se configurează apoi din opțiunile integrării. Titlurile paginilor funcționale urmează numele din Home Assistant ale dispozitivelor-copil ale paginilor.",
+        "data": {
+          "display_name": "Numele dispozitivului"
+        }
+      },
+      "import_entry": {
+        "title": "Importă configurația existentă",
+        "description": "Home Assistant are deja un entry pentru acest display din integrarea anterioară (matouch_controller): „{title}”. Importul copiază numele ({display_name}), mapping-urile paginilor și revizia, păstrează ID-urile entităților și istoricul lor și copiază numele, zonele și etichetele dispozitivului și ale paginilor. Entry-ul vechi nu se modifică; șterge-l după ce verifici importul. Debifează opțiunea pentru a adăuga display-ul ca dispozitiv nou.",
+        "data": {
+          "import_entry": "Importă configurația integrării anterioare"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigurează o pagină ESP DialDisplay",
+        "description": "Selectează o pagină funcțională compilată. Paginile configurate pot fi editate; paginile neconfigurate pot fi configurate acum. ✓ pagină configurată · ○ pagină neconfigurată.",
+        "data": {
+          "page_slot": "Pagină"
+        }
+      },
+      "reconfigure_page_control": {
+        "title": "Configurează pagina ESP DialDisplay",
+        "description": "Pagina: {page_title} · Șablon: {template} · Controlul {control_slot} · Funcția: {function} · Pasul {position} din {total}. Pagina se salvează atomic numai după ce toate controalele obligatorii sunt valide.",
+        "data": {
+          "entity_id": "Entitate Home Assistant",
+          "label": "Eticheta afișată"
+        }
+      },
+      "reconfigure_control": {
+        "title": "Selectează controlul ESP DialDisplay",
+        "description": "Pagina: {page_title}. Selectează un control. Celelalte asocieri rămân neschimbate.",
+        "data": {
+          "control_slot": "Control"
+        }
+      },
+      "reconfigure_mapping": {
+        "title": "Editează controlul ESP DialDisplay",
+        "description": "Pagina: {page_title} · Controlul: {control_label} · Funcția: {function}. Se modifică numai această asociere.",
+        "data": {
+          "entity_id": "Entitate Home Assistant",
+          "label": "Eticheta afișată",
+          "remove_mapping": "Elimină asocierea acestui control"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Manifestul runtime nu a putut fi obținut de la dispozitivul ESPHome.",
+      "invalid_manifest": "Dispozitivul ESPHome a returnat un manifest runtime invalid sau incompatibil.",
+      "invalid_mapping": "Entitatea Home Assistant sau configurația paginii selectate este invalidă.",
+      "invalid_selection": "Selectează o pagină sau un control valid.",
+      "display_name_required": "Numele dispozitivului este obligatoriu.",
+      "display_name_too_long": "Numele dispozitivului: maximum 20 de caractere.",
+      "label_required": "Eticheta afișată este obligatorie.",
+      "label_too_long": "Eticheta afișată: maximum 8 caractere.",
+      "label_unsupported_chars": "Eticheta afișată conține caractere nesuportate.",
+      "import_source_loaded": "Integrarea anterioară încă rulează entitățile acestui display. Dezactivează entry-ul vechi sau oprește integrarea veche, apoi încearcă din nou."
+    },
+    "abort": {
+      "manifest_unavailable": "Nu este disponibilă nicio acțiune ESPHome compatibilă pentru manifestul runtime ESP DialDisplay.",
+      "already_configured": "Acest dispozitiv ESP DialDisplay este deja configurat cu acțiunea ESPHome selectată.",
+      "transport_reassociated": "Dispozitivul ESP DialDisplay existent folosește acum acțiunea ESPHome selectată. Asocierile au fost păstrate.",
+      "cannot_connect": "Manifestul runtime nu a putut fi obținut de la dispozitivul ESPHome.",
+      "invalid_manifest": "Dispozitivul ESPHome a returnat un manifest runtime invalid sau incompatibil.",
+      "invalid_mapping": "Asocierile salvate nu sunt compatibile cu manifestul runtime curent.",
+      "reconfigure_successful": "Configurația ESP DialDisplay a fost actualizată.",
+      "stale_configuration": "Configurația s-a schimbat. Redeschide formularul.",
+      "import_rejected": "Entry-ul integrării anterioare pentru acest display nu poate fi importat: datele lui aparțin altei unități sau altei plăci, sunt incomplete sau mapping-urile lui sunt incompatibile cu acest display. Nu s-a modificat nimic. Pentru a adăuga display-ul ca dispozitiv nou, șterge mai întâi entry-ul integrării anterioare (matouch_controller) pentru acest display, apoi adaugă din nou display-ul."
+    }
+  },
+  "options": {
+    "step": {
+      "page": {
+        "title": "Meniu ESP DialDisplay",
+        "description": "Alege o pagină de configurat, numele dispozitivului, paginile active sau ordinea paginilor. Fiecare modificare confirmată se salvează imediat. Gata închide meniul. ✓ pagină configurată · ○ pagină neconfigurată.",
+        "data": {
+          "page_slot": "Meniu"
+        }
+      },
+      "page_saved": {
+        "title": "Meniu ESP DialDisplay",
+        "description": "Salvat în Home Assistant, revizia configurației {config_revision}. Display-ul se sincronizează automat când unitatea este conectată. Senzorul Runtime configuration arată revizia salvată; entitatea Stare sincronizare a dispozitivului ESPHome arată starea raportată de display. ✓ pagină configurată · ○ pagină neconfigurată.",
+        "data": {
+          "page_slot": "Meniu"
+        }
+      },
+      "device": {
+        "title": "Editează numele dispozitivului ESP DialDisplay",
+        "description": "Numele aparține dispozitivului părinte ESP DialDisplay și se salvează la confirmare. Pentru a schimba titlul unei pagini funcționale, redenumește dispozitivul-copil al paginii în Home Assistant.",
+        "data": {
+          "display_name": "Numele dispozitivului"
+        }
+      },
+      "page_control_select": {
+        "title": "Alege slotul paginii",
+        "description": "Pagina: {page_title}. Alege un slot pentru a adăuga, înlocui, redenumi sau elimina asocierea lui. Fiecare slot confirmat se salvează imediat. ○ marchează un slot fără asociere.",
+        "data": {
+          "control_slot": "Slot"
+        }
+      },
+      "page_control": {
+        "title": "Editează pagina ESP DialDisplay",
+        "description": "Pagina: {page_title} · Șablon: {template} · Controlul {control_slot} · Funcția: {function} · Controlul {position} din {total}. Modificarea se salvează când pagina sau slotul este complet; o pagină incompletă nu se salvează.",
+        "data": {
+          "entity_id": "Entitate Home Assistant",
+          "label": "Eticheta afișată",
+          "remove_mapping": "Elimină asocierea acestui control"
+        }
+      },
+      "active_pages": {
+        "title": "Paginile active ESP DialDisplay",
+        "description": "Se schimbă numai masca locală a paginilor funcționale active de pe dispozitiv. Asocierile și reviziile nu se schimbă. Dispozitivul rămâne autoritatea.",
+        "data": {
+          "active_page_slots": "Pagini funcționale active"
+        }
+      },
+      "page_order": {
+        "title": "Ordinea paginilor ESP DialDisplay",
+        "description": "Introdu fiecare slot de pagină funcțională compilat exact o dată, separat prin virgulă, în ordinea de navigare dorită. Dispozitivul rămâne autoritatea; asocierile, paginile active și reviziile nu se schimbă.",
+        "data": {
+          "page_order": "Ordinea paginilor funcționale"
+        }
+      }
+    },
+    "error": {
+      "invalid_mapping": "Entitatea Home Assistant sau configurația paginii selectate este invalidă.",
+      "invalid_selection": "Selectează un element valid din meniu.",
+      "display_name_required": "Numele dispozitivului este obligatoriu.",
+      "display_name_too_long": "Numele dispozitivului: maximum 20 de caractere.",
+      "label_required": "Eticheta afișată este obligatorie.",
+      "label_too_long": "Eticheta afișată: maximum 8 caractere.",
+      "label_unsupported_chars": "Eticheta afișată conține caractere nesuportate.",
+      "active_mask_unavailable": "Masca paginilor active nu a putut fi citită de pe dispozitiv. Nu s-a trimis nicio modificare.",
+      "active_mask_invalid_selection": "Selectează cel puțin o pagină funcțională compilată.",
+      "active_mask_invalid_response": "Dispozitivul a returnat un răspuns invalid pentru paginile active. Starea observată este învechită.",
+      "active_mask_rejected": "Dispozitivul a respins modificarea paginilor active și a păstrat starea efectivă returnată.",
+      "active_mask_result_unknown": "Scrierea paginilor active nu a putut fi confirmată. Nu s-a reîncercat automat; reîmprospătează înainte de o nouă încercare.",
+      "page_order_unavailable": "Ordinea paginilor nu a putut fi citită de pe dispozitiv. Nu s-a trimis nicio modificare.",
+      "page_order_invalid_selection": "Introdu fiecare slot de pagină funcțională compilat exact o dată, în ordinea dorită.",
+      "page_order_invalid_response": "Dispozitivul a returnat un răspuns invalid pentru ordinea paginilor. Starea observată este învechită.",
+      "page_order_rejected": "Dispozitivul a respins modificarea ordinii și a păstrat ordinea efectivă returnată.",
+      "page_order_result_unknown": "Scrierea ordinii nu a putut fi confirmată. Nu s-a reîncercat automat scrierea; ordinea a fost recitită de pe dispozitiv."
+    },
+    "abort": {
+      "manifest_unavailable": "Acțiunea configurată pentru manifestul runtime ESP DialDisplay nu este disponibilă.",
+      "cannot_connect": "Manifestul runtime nu a putut fi obținut de la dispozitivul ESPHome.",
+      "invalid_manifest": "Dispozitivul ESPHome a returnat un manifest runtime invalid sau incompatibil.",
+      "invalid_mapping": "Asocierile salvate nu sunt compatibile cu manifestul runtime curent.",
+      "menu_closed": "Meniul ESP DialDisplay a fost închis. Modificările salvate se păstrează.",
+      "stale_configuration": "Configurația s-a schimbat. Redeschide formularul."
+    }
+  },
+  "selector": {
+    "options_menu": {
+      "options": {
+        "display_name": "Numele dispozitivului",
+        "active_pages": "Pagini active · dispozitiv",
+        "page_order": "Ordinea paginilor · dispozitiv",
+        "done": "Gata"
+      }
+    },
+    "slot_menu": {
+      "options": {
+        "back": "Înapoi la meniu"
+      }
+    }
+  },
+  "services": {
+    "command": {
+      "name": "Procesează o comandă ESP DialDisplay",
+      "description": "Procesează o comandă de control validată, trimisă de un dispozitiv ESP DialDisplay configurat.",
+      "fields": {
+        "device_uid": {
+          "name": "UID dispozitiv",
+          "description": "UUID-ul stabil al dispozitivului ESP DialDisplay."
+        },
+        "protocol_version": {
+          "name": "Versiunea protocolului",
+          "description": "Versiunea protocolului ESP DialDisplay folosită de dispozitiv."
+        },
+        "boot_id": {
+          "name": "ID boot",
+          "description": "Identificator generat de dispozitiv pentru boot-ul curent."
+        },
+        "request_id": {
+          "name": "ID cerere",
+          "description": "Identificator unic al comenzii, folosit pentru deduplicare."
+        },
+        "command": {
+          "name": "Comandă",
+          "description": "Funcția cerută de controlul asociat."
+        },
+        "page_slot": {
+          "name": "Slot pagină",
+          "description": "Slotul paginii, numerotat de la 1, expus de manifestul dispozitivului."
+        },
+        "control_slot": {
+          "name": "Slot control",
+          "description": "Slotul controlului în pagină, numerotat de la 1 și definit de șablon."
+        }
+      }
+    }
+  }
+}
