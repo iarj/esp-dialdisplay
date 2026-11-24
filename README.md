@@ -9,7 +9,7 @@ The display connects to Home Assistant through ESPHome. The integration does not
 
 ## Requirements
 
-- Home Assistant with the **Marketplace** (2026.11 or newer). Only the combinations in the [compatibility matrix](docs/compatibility.md) are validated.
+- Home Assistant 2026.11.0 or newer, with the **Marketplace**. The combinations in the [compatibility matrix](docs/compatibility.md) are validated. Home Assistant from 2026.11.0 up to the versions in the matrix is supported, but not validated on a device; see [Validated and supported](docs/compatibility.md#validated-and-supported).
 - A GitHub account: the Marketplace asks you to connect GitHub before it adds a repository from a link.
 - An ESP DialDisplay with firmware from the compatibility matrix.
 

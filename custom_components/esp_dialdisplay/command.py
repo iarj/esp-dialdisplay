@@ -58,6 +58,10 @@ class MappedCommand:
     value_key: str = ""
     value_number: float | None = None
     value_text: str | None = None
+    # The explicit pair of the mapped page (Core §16): each Climate pair keeps
+    # its own command semantics in the executor.
+    template: str = ""
+    template_version: str = ""
 
     @property
     def diagnostic_address(self) -> str:
@@ -276,7 +280,7 @@ def parse_mapped_command(
         if (
             page is not None
             and page.template == "climate"
-            and page.template_version in ("1.0", "2.0")
+            and page.template_version in ("1.0", "2.0", "2.1")
             and value_key != "target_temperature"
         ):
             raise CommandError(
@@ -286,7 +290,7 @@ def parse_mapped_command(
         if (
             page is not None
             and page.template == "dehumidifier"
-            and page.template_version == "2.0"
+            and page.template_version in ("2.0", "2.1")
             and value_key != "target_humidity"
         ):
             raise CommandError(
@@ -296,7 +300,8 @@ def parse_mapped_command(
     elif (
         command == "turn_on"
         and page is not None
-        and (page.template, page.template_version) == ("climate", "2.0")
+        and page.template == "climate"
+        and page.template_version in ("2.0", "2.1")
     ):
         if any(key in payload for key in ("value_key", "value_number", "value_text")):
             raise CommandError(
@@ -315,17 +320,37 @@ def parse_mapped_command(
             command == "select_option"
             and page is not None
             and page.template == "climate"
-            and page.template_version in ("1.0", "2.0")
+            and page.template_version == "2.1"
+            and "value_key" in payload
+        ):
+            # Climate §8A.7: the fan menu selects one exact fan_modes item.
+            value_key, value_number, value_text = _auxiliary_value(
+                control, payload
+            )
+            if value_key != "fan_mode" or not value_text:
+                raise CommandError(
+                    ERROR_INVALID_PAYLOAD,
+                    "Climate select_option value_key must be fan_mode",
+                )
+        elif (
+            command == "select_option"
+            and page is not None
+            and page.template == "climate"
+            and page.template_version in ("1.0", "2.0", "2.1")
         ):
             value_text = _required_string(payload, "value_text")
     elif (
         command == "select_option"
         and page is not None
         and page.template == "dehumidifier"
-        and page.template_version == "2.0"
+        and page.template_version in ("2.0", "2.1")
     ):
         value_key, value_number, value_text = _auxiliary_value(control, payload)
-        if value_key != "mode" or not value_text:
+        # Dehumidifier §8B.6: 2.1 also selects one associated-fan option.
+        allowed_keys = (
+            ("mode", "fan_option") if page.template_version == "2.1" else ("mode",)
+        )
+        if value_key not in allowed_keys or not value_text:
             raise CommandError(
                 ERROR_INVALID_PAYLOAD,
                 "Dehumidifier select_option requires declared mode auxiliary value",
@@ -334,7 +359,7 @@ def parse_mapped_command(
         command == "increment"
         and page is not None
         and page.template == "climate"
-        and page.template_version in ("1.0", "2.0")
+        and page.template_version in ("1.0", "2.0", "2.1")
     ):
         value_key = _required_string(payload, "value_key")
         if value_key != "fan_mode" or not any(
@@ -378,4 +403,6 @@ def parse_mapped_command(
         value_key=value_key,
         value_number=value_number,
         value_text=value_text,
+        template=page.template if page is not None else "",
+        template_version=page.template_version if page is not None else "",
     )

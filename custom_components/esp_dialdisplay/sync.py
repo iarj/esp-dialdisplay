@@ -15,9 +15,14 @@ from homeassistant.const import CONF_ENTITY_ID
 from homeassistant.core import Event, HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .auxiliary import resolve_auxiliary_runtime_values
+from .auxiliary import (
+    climate_unknown_with_valid_data,
+    resolve_auxiliary_runtime_values,
+)
+from .dehumidifier_fan import AssociatedFan, associated_fan_entity_id
 from .const import (
     CONF_CONFIG_REVISION,
     CONF_CONTROL_SLOT,
@@ -117,6 +122,7 @@ def _auxiliary_state_payload(
     template: str | None = None,
     template_version: str | None = None,
     temperature_unit: str | None = None,
+    fan: AssociatedFan | None = None,
 ) -> dict[str, list[Any]]:
     """Return aligned positional arrays for declared auxiliary runtime values."""
     values = resolve_auxiliary_runtime_values(
@@ -126,6 +132,7 @@ def _auxiliary_state_payload(
         template=template,
         template_version=template_version,
         temperature_unit=temperature_unit,
+        fan=fan,
     )
     return {
         "value_keys": [value.key for value in values],
@@ -163,8 +170,13 @@ def build_control_state_payload(
     template: str | None = None,
     template_version: str | None = None,
     temperature_unit: str | None = None,
+    fan: AssociatedFan | None = None,
 ) -> dict[str, Any]:
-    """Build one normative mapped dialdisplay_set_control_state payload."""
+    """Build one normative mapped dialdisplay_set_control_state payload.
+
+    `fan` is the fan associated with a Dehumidifier 2.1 humidifier (§8B.6);
+    it only feeds that pair's fan_option auxiliaries.
+    """
     available = False
     state_bool = False
     state_number = 0.0
@@ -181,6 +193,14 @@ def build_control_state_payload(
         available, state_bool, error_code = _binary_state_payload(state)
     elif state is None:
         error_code = ERROR_ENTITY_MISSING
+    elif (
+        template == "climate"
+        and template_version == "2.1"
+        and climate_unknown_with_valid_data(state)
+    ):
+        # Climate §8A.7 (D056 pct. 2): an active page with an unknown mode.
+        available = True
+        state_text = state.state
     elif state.state in {"unknown", "unavailable"}:
         error_code = ERROR_ENTITY_UNAVAILABLE
     else:
@@ -202,6 +222,7 @@ def build_control_state_payload(
         template=template,
         template_version=template_version,
         temperature_unit=temperature_unit,
+        fan=fan,
     )
     return {
         "integration_session_id": integration_session_id,
@@ -264,6 +285,10 @@ class EntryDisplaySync:
     state_revision: int = 0
     active_boot_id: str | None = None
     _unsubscribe_state: Callable[[], None] | None = None
+    # Dehumidifier 2.1 (§8B.6): mapped humidifier -> associated fan (or None),
+    # derived from the registry; runtime only, never persisted.
+    _fan_associations: dict[str, str | None] = field(default_factory=dict)
+    _unsubscribe_registry: Callable[[], None] | None = None
     _actions: dict[str, tuple[str, str]] = field(init=False)
     _pending_snapshot: tuple[str, int, int] | None = None
     _pending_entities: dict[str, str] = field(default_factory=dict)
@@ -668,6 +693,9 @@ class EntryDisplaySync:
                     template=template,
                     template_version=template_version,
                     temperature_unit=temperature_unit,
+                    fan=self._associated_fan(
+                        entity_id, template, template_version
+                    ),
                 )
             await self._async_call_action("control_state", payload)
             self._require_transport_generation(transport_generation)
@@ -732,6 +760,7 @@ class EntryDisplaySync:
                 template=template,
                 template_version=template_version,
                 temperature_unit=temperature_unit,
+                fan=self._associated_fan(entity_id, template, template_version),
             )
             await self._async_call_action("control_state", payload)
             self._require_lifecycle_active()
@@ -790,6 +819,105 @@ class EntryDisplaySync:
             if isinstance(entity_id := mapping.get(CONF_ENTITY_ID), str) and entity_id
         })
 
+    def _dehumidifier_v21_entity_ids(self) -> list[str]:
+        """Mapped humidifiers whose page is the Dehumidifier 2.1 pair."""
+        pages = {
+            page.page_slot
+            for page in self.manifest.pages
+            if page.template == "dehumidifier" and page.template_version == "2.1"
+        }
+        return sorted({
+            entity_id
+            for mapping in self.mappings
+            if mapping.get(CONF_PAGE_SLOT) in pages
+            and isinstance(entity_id := mapping.get(CONF_ENTITY_ID), str)
+            and entity_id.startswith("humidifier.")
+        })
+
+    def _refresh_fan_associations(self) -> list[str]:
+        """Re-derive every association; return the humidifiers that changed."""
+        current = {
+            entity_id: associated_fan_entity_id(self.hass, entity_id)
+            for entity_id in self._dehumidifier_v21_entity_ids()
+        }
+        changed = sorted(
+            entity_id
+            for entity_id in current
+            if self._fan_associations.get(entity_id) != current[entity_id]
+        )
+        self._fan_associations = current
+        return changed
+
+    def _associated_fan(
+        self,
+        entity_id: str,
+        template: str | None,
+        template_version: str | None,
+    ) -> AssociatedFan | None:
+        """The current associated fan of a Dehumidifier 2.1 humidifier."""
+        if template != "dehumidifier" or template_version != "2.1":
+            return None
+        fan_entity_id = self._fan_associations.get(entity_id)
+        if fan_entity_id is None:
+            return None
+        return AssociatedFan(fan_entity_id, self.hass.states.get(fan_entity_id))
+
+    def tracked_entity_ids(self) -> list[str]:
+        """Mapped entities plus the fans associated with them, sorted."""
+        fans = {fan for fan in self._fan_associations.values() if fan is not None}
+        return sorted(set(self.mapped_entity_ids()) | fans)
+
+    def _track_state(self) -> None:
+        if self._unsubscribe_state is not None:
+            self._unsubscribe_state()
+        self._unsubscribe_state = async_track_state_change_event(
+            self.hass,
+            self.tracked_entity_ids(),
+            self._async_state_changed,
+        )
+
+    async def _async_registry_updated(self, event: Event) -> None:
+        """Re-evaluate the fan associations on an entity registry change.
+
+        Creating, removing, disabling or moving an entity (a fan or the mapped
+        humidifier) can change the association; the change is pushed as a
+        runtime update of the auxiliaries, never as a configuration change.
+        """
+        if self._stopped:
+            return
+        entity_id = event.data.get("entity_id")
+        old_entity_id = event.data.get("old_entity_id")
+        relevant = {
+            value
+            for value in (entity_id, old_entity_id)
+            if isinstance(value, str)
+        }
+        if not any(
+            value.startswith("fan.") or value in self._fan_associations
+            for value in relevant
+        ):
+            return
+        changed = self._refresh_fan_associations()
+        if not changed:
+            return
+        self._track_state()
+        for humidifier in changed:
+            try:
+                await self.async_push_entity_state(humidifier)
+            except DisplaySyncError as err:
+                level = (
+                    logging.DEBUG
+                    if isinstance(err, DisplaySyncUnavailableError) or self._stopped
+                    else logging.WARNING
+                )
+                _LOGGER.log(
+                    level,
+                    "Fan association of %s not sent to display %s: %s",
+                    humidifier,
+                    self.manifest.device_uid,
+                    err,
+                )
+
     async def _async_state_changed(self, event: Event) -> None:
         """Mirror one mapped entity change; never raise into the HA event loop.
 
@@ -804,11 +932,21 @@ class EntryDisplaySync:
         if not isinstance(entity_id, str):
             return
         request_id = self._request_id_for_state_event(event, entity_id)
+        # §8B.6: an associated fan is tracked like the mapped entity; its
+        # change is pushed as the state of every humidifier it belongs to.
+        targets = [
+            humidifier
+            for humidifier, fan in self._fan_associations.items()
+            if fan == entity_id
+        ]
+        if entity_id in self.mapped_entity_ids() or not targets:
+            targets.insert(0, entity_id)
         try:
-            await self.async_push_entity_state(
-                entity_id,
-                request_id=request_id,
-            )
+            for target in targets:
+                await self.async_push_entity_state(
+                    target,
+                    request_id=request_id,
+                )
         except DisplaySyncError as err:
             # RN2-05: a display that does not answer and a push cut short by
             # unload are expected; an invariant error (e.g. a mapping missing
@@ -836,11 +974,13 @@ class EntryDisplaySync:
         self._require_lifecycle_active()
         generation = self._transport_generation
         self._awaiting_handshake = True
-        self._unsubscribe_state = async_track_state_change_event(
-            self.hass,
-            self.mapped_entity_ids(),
-            self._async_state_changed,
-        )
+        self._refresh_fan_associations()
+        self._track_state()
+        if self._dehumidifier_v21_entity_ids():
+            self._unsubscribe_registry = self.hass.bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED,
+                self._async_registry_updated,
+            )
         try:
             if send_snapshot:
                 await self.async_send_snapshot(transport_generation=generation)
@@ -874,6 +1014,9 @@ class EntryDisplaySync:
         if self._unsubscribe_state is not None:
             self._unsubscribe_state()
             self._unsubscribe_state = None
+        if self._unsubscribe_registry is not None:
+            self._unsubscribe_registry()
+            self._unsubscribe_registry = None
         self._notify_runtime()
 
     async def async_stop(self) -> None:

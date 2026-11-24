@@ -35,6 +35,12 @@ from homeassistant.components.humidifier.const import (
     SERVICE_SET_HUMIDITY,
     SERVICE_SET_MODE,
 )
+from homeassistant.components.fan import (
+    ATTR_PERCENTAGE,
+    ATTR_PRESET_MODE,
+    SERVICE_SET_PERCENTAGE,
+    SERVICE_SET_PRESET_MODE,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_ENTITY_ID,
@@ -51,7 +57,16 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import config_validation as cv
 
-from .auxiliary import auxiliary_value_supported
+from .auxiliary import (
+    auxiliary_value_supported,
+    climate_unknown_with_valid_data,
+)
+from .dehumidifier_fan import (
+    FAN_OPTION_KIND_PRESET,
+    associated_fan,
+    fan_available,
+    fan_options,
+)
 from .command import (
     ERROR_INVALID_PAYLOAD,
     CommandError,
@@ -133,12 +148,20 @@ def _validation_error(error: CommandError) -> ServiceValidationError:
     return ServiceValidationError(f"{error.code}: {error}")
 
 
-def _entity_state_or_error(hass: HomeAssistant, entity_id: str):
+def _entity_state_or_error(
+    hass: HomeAssistant,
+    entity_id: str,
+    *,
+    allow_climate_unknown_with_data: bool = False,
+):
     state = hass.states.get(entity_id)
     if state is None:
         raise ServiceValidationError(
             f"{ERROR_ENTITY_MISSING}: Entity does not exist: {entity_id}"
         )
+    if allow_climate_unknown_with_data and climate_unknown_with_valid_data(state):
+        # Climate 2.1 (§8A.7, D056 pct. 2): unknown with valid data is active.
+        return state
     if state.state in {"unknown", "unavailable"}:
         raise ServiceValidationError(
             f"{ERROR_ENTITY_UNAVAILABLE}: Entity state is {state.state}: {entity_id}"
@@ -229,6 +252,26 @@ def _climate_hvac_action(
     )
 
 
+def _climate_target_temperature_eligible(
+    command: MappedCommand,
+    state: Any,
+) -> bool:
+    """Return whether the current HA state admits a single-target change.
+
+    Climate 1.0/2.0 keep the per-mode rule (§8A.3). Climate 2.1 (§8A.7,
+    D056 pct. 1): without TARGET_TEMPERATURE_RANGE any active state is
+    eligible, including heat_cool and unknown with valid data; with RANGE the
+    2.0 per-mode rule stays.
+    """
+    current_mode = _normalized_text(getattr(state, "state", None))
+    if command.template_version != "2.1" or _climate_feature_supported(
+        state,
+        ClimateEntityFeature.TARGET_TEMPERATURE_RANGE,
+    ):
+        return current_mode in _CLIMATE_SINGLE_SETPOINT_HVAC_MODES
+    return current_mode is not None and current_mode != HVACMode.OFF.value
+
+
 def _climate_temperature_action(
     command: MappedCommand,
     state: Any,
@@ -243,7 +286,7 @@ def _climate_temperature_action(
         )
 
     current_mode = _normalized_text(getattr(state, "state", None))
-    if current_mode not in _CLIMATE_SINGLE_SETPOINT_HVAC_MODES:
+    if not _climate_target_temperature_eligible(command, state):
         raise ServiceValidationError(
             f"{ERROR_INVALID_PAYLOAD}: target_temperature is inactive or "
             f"unsupported in hvac_mode {current_mode}"
@@ -318,6 +361,37 @@ def _climate_fan_action(
     )
 
 
+def _climate_fan_select_action(
+    command: MappedCommand,
+    state: Any,
+) -> tuple[str, str, dict[str, Any]]:
+    """Climate 2.1 fan menu: one exact item of the current fan_modes (§8A.7)."""
+    if _normalized_text(getattr(state, "state", None)) == HVACMode.OFF.value:
+        raise ServiceValidationError(
+            f"{ERROR_INVALID_PAYLOAD}: fan_mode is inactive while Climate is off"
+        )
+    if not _climate_feature_supported(state, ClimateEntityFeature.FAN_MODE):
+        raise ServiceValidationError(
+            f"{ERROR_INVALID_PAYLOAD}: fan_mode is not currently supported by "
+            f"{command.entity_id}"
+        )
+    modes = _climate_text_list(state, ATTR_FAN_MODES)
+    requested = command.value_text
+    if modes is None or requested is None or requested not in modes:
+        raise ServiceValidationError(
+            f"{ERROR_INVALID_PAYLOAD}: fan_mode is not currently supported by "
+            f"{command.entity_id}"
+        )
+    return (
+        "climate",
+        SERVICE_SET_FAN_MODE,
+        {
+            ATTR_ENTITY_ID: command.entity_id,
+            ATTR_FAN_MODE: requested,
+        },
+    )
+
+
 def _humidifier_feature_supported(
     state: Any,
     feature: HumidifierEntityFeature,
@@ -388,6 +462,52 @@ def _humidifier_mode_action(
     )
 
 
+def _humidifier_fan_option_action(
+    hass: HomeAssistant,
+    command: MappedCommand,
+    state: Any,
+) -> tuple[str, str, dict[str, Any]]:
+    """Dehumidifier 2.1: one option of the associated fan (§8B.6).
+
+    The fan is resolved again at command time. A changed association, an
+    option missing from the current list or an unavailable fan rejects the
+    command without mutation and without fallback.
+    """
+    if getattr(state, "state", None) != STATE_ON:
+        raise ServiceValidationError(
+            f"{ERROR_INVALID_PAYLOAD}: fan_option is inactive while "
+            "Dehumidifier is off"
+        )
+    fan = associated_fan(hass, command.entity_id)
+    if fan is None:
+        raise ServiceValidationError(
+            f"{ERROR_INVALID_PAYLOAD}: {command.entity_id} has no associated fan"
+        )
+    if not fan_available(fan.state):
+        raise ServiceValidationError(
+            f"{ERROR_ENTITY_UNAVAILABLE}: associated fan {fan.entity_id} is "
+            "unavailable"
+        )
+    options = fan_options(fan.state)
+    requested = command.value_text
+    if options is None or requested is None or requested not in options.options:
+        raise ServiceValidationError(
+            f"{ERROR_INVALID_PAYLOAD}: fan_option is not currently offered by "
+            f"{fan.entity_id}"
+        )
+    if options.kind == FAN_OPTION_KIND_PRESET:
+        return (
+            "fan",
+            SERVICE_SET_PRESET_MODE,
+            {ATTR_ENTITY_ID: fan.entity_id, ATTR_PRESET_MODE: requested},
+        )
+    return (
+        "fan",
+        SERVICE_SET_PERCENTAGE,
+        {ATTR_ENTITY_ID: fan.entity_id, ATTR_PERCENTAGE: int(requested)},
+    )
+
+
 def _humidifier_target_humidity_action(
     command: MappedCommand,
     state: Any,
@@ -449,7 +569,15 @@ def _action_for_command(
             )
         return domain, SERVICE_TURN_ON, {ATTR_ENTITY_ID: command.entity_id}
 
-    state = _entity_state_or_error(hass, command.entity_id)
+    state = _entity_state_or_error(
+        hass,
+        command.entity_id,
+        allow_climate_unknown_with_data=(
+            domain == "climate"
+            and command.template == "climate"
+            and command.template_version == "2.1"
+        ),
+    )
 
     if command.command == "toggle":
         if state.state not in (STATE_ON, STATE_OFF):
@@ -477,6 +605,16 @@ def _action_for_command(
     if (
         domain == "climate"
         and command.command == "select_option"
+        and command.value_key == "fan_mode"
+        and command.template_version == "2.1"
+        and command.value_text is not None
+    ):
+        return _climate_fan_select_action(command, state)
+
+    if (
+        domain == "climate"
+        and command.command == "select_option"
+        and not command.value_key
         and command.value_text is not None
     ):
         return _climate_hvac_action(command, state)
@@ -503,6 +641,16 @@ def _action_for_command(
         and command.value_text is not None
     ):
         return _humidifier_mode_action(command, state)
+
+    if (
+        domain == "humidifier"
+        and command.command == "select_option"
+        and command.value_key == "fan_option"
+        and command.template == "dehumidifier"
+        and command.template_version == "2.1"
+        and command.value_text is not None
+    ):
+        return _humidifier_fan_option_action(hass, command, state)
 
     if (
         domain == "humidifier"
@@ -571,9 +719,11 @@ async def async_execute_mapped_command(
     )
 
     if sync is not None and control.state_kind != "none":
+        # The state event comes from the entity the action targets: the mapped
+        # entity, or the associated fan of a Dehumidifier 2.1 (§8B.6).
         sync.register_command_correlation(
             context_id=context.id,
-            entity_id=command.entity_id,
+            entity_id=service_data.get(ATTR_ENTITY_ID, command.entity_id),
             request_id=command.request_id,
         )
 

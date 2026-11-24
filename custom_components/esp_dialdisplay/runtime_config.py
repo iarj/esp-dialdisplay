@@ -20,7 +20,9 @@ from .manifest_model import (
     RuntimeManifest,
     validate_climate_v1_page,
     validate_climate_v2_page,
+    validate_climate_v21_page,
     validate_dehumidifier_v2_page,
+    validate_dehumidifier_v21_page,
     validate_lights_v1_page,
     validate_scene_launcher_v1_page,
 )
@@ -246,7 +248,7 @@ class LightsRuntimeConfigurationHandler:
 
 @dataclass(frozen=True)
 class ClimateRuntimeConfigurationHandler:
-    """Atomic runtime configuration handler for Climate 1.0/2.0."""
+    """Atomic runtime configuration handler for Climate 1.0/2.0/2.1."""
 
     template: str = "climate"
     template_version: str = "1.0"
@@ -255,7 +257,9 @@ class ClimateRuntimeConfigurationHandler:
     allow_partial_configuration: bool = False
 
     def _validate_page(self, page: PageManifest) -> None:
-        if self.template_version == "2.0":
+        if self.template_version == "2.1":
+            validate_climate_v21_page(page)
+        elif self.template_version == "2.0":
             validate_climate_v2_page(page)
         elif self.template_version == "1.0":
             validate_climate_v1_page(page)
@@ -332,7 +336,11 @@ class ClimateRuntimeConfigurationHandler:
 
 @dataclass(frozen=True)
 class DehumidifierRuntimeConfigurationHandler:
-    """Atomic runtime configuration handler for Dehumidifier 2.0."""
+    """Atomic runtime configuration handler for Dehumidifier 2.0/2.1.
+
+    2.1 keeps the single humidifier mapping: the associated fan is derived at
+    runtime and never persisted (Dehumidifier §8B.6).
+    """
 
     template: str = "dehumidifier"
     template_version: str = "2.0"
@@ -340,8 +348,16 @@ class DehumidifierRuntimeConfigurationHandler:
     allow_mapping_removal: bool = True
     allow_partial_configuration: bool = False
 
+    def _validate_page(self, page: PageManifest) -> None:
+        if self.template_version == "2.1":
+            validate_dehumidifier_v21_page(page)
+        elif self.template_version == "2.0":
+            validate_dehumidifier_v2_page(page)
+        else:
+            raise ManifestError("Unsupported Dehumidifier runtime version")
+
     def controls(self, page: PageManifest) -> tuple[ControlManifest, ...]:
-        validate_dehumidifier_v2_page(page)
+        self._validate_page(page)
         return page.controls
 
     def is_configured(
@@ -350,7 +366,7 @@ class DehumidifierRuntimeConfigurationHandler:
         mappings: list[dict[str, object]],
     ) -> bool:
         """Return whether the single Dehumidifier control is mapped."""
-        validate_dehumidifier_v2_page(page)
+        self._validate_page(page)
         return _page_is_fully_mapped(page, mappings)
 
     def _validate_mapping_shape(
@@ -372,7 +388,7 @@ class DehumidifierRuntimeConfigurationHandler:
         page: PageManifest,
         mappings: list[dict[str, Any]],
     ) -> None:
-        validate_dehumidifier_v2_page(page)
+        self._validate_page(page)
         self._validate_mapping_shape(page, mappings)
         _validate_atomic_page_state(
             page,
@@ -385,7 +401,7 @@ class DehumidifierRuntimeConfigurationHandler:
         page: PageManifest,
         mappings: list[dict[str, Any]],
     ) -> list[dict[str, Any]]:
-        validate_dehumidifier_v2_page(page)
+        self._validate_page(page)
         self._validate_mapping_shape(page, mappings)
         return _revalidate_atomic_page_state(page, mappings)
 
@@ -397,7 +413,7 @@ class DehumidifierRuntimeConfigurationHandler:
         page_mappings: list[dict[str, object]],
     ) -> list[dict[str, object]]:
         """Replace or remove the single Dehumidifier mapping atomically."""
-        validate_dehumidifier_v2_page(page)
+        self._validate_page(page)
         return _replace_atomic_page_configuration(
             manifest,
             page,
@@ -498,7 +514,11 @@ _RUNTIME_CONFIGURATION_HANDLERS: dict[
     ),
     ("climate", "1.0"): ClimateRuntimeConfigurationHandler(),
     ("climate", "2.0"): ClimateRuntimeConfigurationHandler(template_version="2.0"),
+    ("climate", "2.1"): ClimateRuntimeConfigurationHandler(template_version="2.1"),
     ("dehumidifier", "2.0"): DehumidifierRuntimeConfigurationHandler(),
+    ("dehumidifier", "2.1"): DehumidifierRuntimeConfigurationHandler(
+        template_version="2.1"
+    ),
     ("scene_launcher", "1.0"): SceneLauncherRuntimeConfigurationHandler(),
 }
 

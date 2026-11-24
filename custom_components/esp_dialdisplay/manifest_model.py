@@ -55,6 +55,11 @@ _ICON_PATTERN = re.compile(r"^mdi:[a-z0-9-]+$")
 _AUXILIARY_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _CONFIG_HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
+# Climate §8A.7: at most 6 fan modes are projected as fan_mode_1..6.
+CLIMATE_MAX_FAN_MODES = 6
+# Dehumidifier §8B.6: at most 6 associated-fan options (fan_option_1..6).
+DEHUMIDIFIER_MAX_FAN_OPTIONS = 6
+
 FUNCTIONAL_PAGE_HEADER_MAX_LENGTH = 16
 _FUNCTIONAL_PAGE_HEADER_EXTRA_CHARS = frozenset("ĂăÂâÎîȘșȚțŞşŢţ")
 
@@ -295,8 +300,14 @@ def _validate_climate_page(page: PageManifest, version: str) -> None:
         AuxiliaryValueManifest("target_temp_low", "number"),
         AuxiliaryValueManifest("target_temp_high", "number"),
     )
-    if version == "2.0":
+    if version in ("2.0", "2.1"):
         expected_auxiliary += (AuxiliaryValueManifest("power_on", "number"),)
+    if version == "2.1":
+        # Climate §8A.7 (D056 pct. 4): the fan_modes list, after power_on.
+        expected_auxiliary += tuple(
+            AuxiliaryValueManifest(f"fan_mode_{slot}", "text")
+            for slot in range(1, CLIMATE_MAX_FAN_MODES + 1)
+        )
     if control.auxiliary_values != expected_auxiliary:
         raise ManifestError(
             f"Climate requires the exact auxiliary contract for {context}"
@@ -313,11 +324,16 @@ def validate_climate_v2_page(page: PageManifest) -> None:
     _validate_climate_page(page, "2.0")
 
 
-def validate_dehumidifier_v2_page(page: PageManifest) -> None:
-    """Validate the mature Dehumidifier 2.0 single-control contract."""
-    if page.template != "dehumidifier" or page.template_version != "2.0":
+def validate_climate_v21_page(page: PageManifest) -> None:
+    """Validate Climate 2.1: 2.0 plus the projected fan_modes list (§8A.7)."""
+    _validate_climate_page(page, "2.1")
+
+
+def _validate_dehumidifier_page(page: PageManifest, version: str) -> None:
+    """Validate the Dehumidifier single-control topology of one pair."""
+    if page.template != "dehumidifier" or page.template_version != version:
         raise ManifestError(
-            "Dehumidifier v2 requires template dehumidifier/2.0"
+            f"Dehumidifier v2 requires template dehumidifier/{version}"
         )
 
     if len(page.controls) != 1:
@@ -364,10 +380,30 @@ def validate_dehumidifier_v2_page(page: PageManifest) -> None:
         AuxiliaryValueManifest("mode_6", "text"),
         AuxiliaryValueManifest("action", "text"),
     )
+    if version == "2.1":
+        # Dehumidifier §8B.6 (D056 pct. 5): the associated fan, after action.
+        expected_auxiliary += (
+            AuxiliaryValueManifest("fan_option_kind", "text"),
+            AuxiliaryValueManifest("fan_option", "text"),
+            AuxiliaryValueManifest("fan_option_count", "number"),
+        ) + tuple(
+            AuxiliaryValueManifest(f"fan_option_{slot}", "text")
+            for slot in range(1, DEHUMIDIFIER_MAX_FAN_OPTIONS + 1)
+        )
     if control.auxiliary_values != expected_auxiliary:
         raise ManifestError(
             f"Dehumidifier v2 requires the exact auxiliary contract for {context}"
         )
+
+
+def validate_dehumidifier_v2_page(page: PageManifest) -> None:
+    """Validate the mature Dehumidifier 2.0 single-control contract."""
+    _validate_dehumidifier_page(page, "2.0")
+
+
+def validate_dehumidifier_v21_page(page: PageManifest) -> None:
+    """Validate Dehumidifier 2.1: 2.0 plus the associated fan (§8B.6)."""
+    _validate_dehumidifier_page(page, "2.1")
 
 
 def validate_scene_launcher_v1_page(page: PageManifest) -> None:
@@ -402,7 +438,9 @@ _RUNTIME_TEMPLATE_VALIDATORS: dict[
     ("lights", "1.1"): validate_lights_v1_page,
     ("climate", "1.0"): validate_climate_v1_page,
     ("climate", "2.0"): validate_climate_v2_page,
+    ("climate", "2.1"): validate_climate_v21_page,
     ("dehumidifier", "2.0"): validate_dehumidifier_v2_page,
+    ("dehumidifier", "2.1"): validate_dehumidifier_v21_page,
     ("scene_launcher", "1.0"): validate_scene_launcher_v1_page,
 }
 

@@ -21,7 +21,12 @@ from homeassistant.components.humidifier.const import (
 )
 from homeassistant.core import State
 
-from .manifest_model import AuxiliaryValueManifest, ControlManifest
+from .dehumidifier_fan import AssociatedFan, fan_available, fan_options
+from .manifest_model import (
+    CLIMATE_MAX_FAN_MODES,
+    AuxiliaryValueManifest,
+    ControlManifest,
+)
 
 _ATTR_BRIGHTNESS = "brightness"
 _ATTR_SUPPORTED_COLOR_MODES = "supported_color_modes"
@@ -102,6 +107,68 @@ def _entity_available(state: State | None) -> bool:
         and isinstance(getattr(state, "state", None), str)
         and state.state not in {"unknown", "unavailable"}
     )
+
+
+_CLIMATE_LIST_ITEM_MAX_BYTES = 48
+
+
+def climate_unknown_with_valid_data(state: State | None) -> bool:
+    """Return whether an `unknown` Climate state is an active page (§8A.7).
+
+    Climate 2.1 only (D056 pct. 2): HA reports `unknown` but the entity has a
+    valid non-empty hvac_modes list, TARGET_TEMPERATURE and a finite target
+    inside finite min/max limits. No hvac_mode is inferred from these data.
+    """
+    if state is None or getattr(state, "state", None) != "unknown":
+        return False
+    attributes = _state_attributes(state)
+    raw_modes = attributes.get(_ATTR_HVAC_MODES)
+    if not isinstance(raw_modes, (list, tuple)) or not raw_modes:
+        return False
+    if any(_normalized_text(mode) is None for mode in raw_modes):
+        return False
+    if not _feature_supported(state, ClimateEntityFeature.TARGET_TEMPERATURE):
+        return False
+    target = _finite_number(attributes.get(_ATTR_TARGET_TEMPERATURE))
+    minimum = _finite_number(attributes.get(_ATTR_MIN_TEMP))
+    maximum = _finite_number(attributes.get(_ATTR_MAX_TEMP))
+    return (
+        target is not None
+        and minimum is not None
+        and maximum is not None
+        and minimum <= target <= maximum
+    )
+
+
+def climate_entity_available(
+    state: State | None,
+    template_version: str | None,
+) -> bool:
+    """Entity availability of one Climate pair: 2.1 adds `unknown` with data."""
+    if _entity_available(state):
+        return True
+    return template_version == "2.1" and climate_unknown_with_valid_data(state)
+
+
+def climate_fan_mode_list(state: State | None) -> tuple[str, ...] | None:
+    """Return the projectable fan_modes list of Climate 2.1, or None.
+
+    Same rules as the Dehumidifier list (§8B.2): HA order and exact values,
+    1..6 items of at most 48 UTF-8 bytes, never a partial list.
+    """
+    raw_modes = _state_attributes(state).get(_ATTR_FAN_MODES)
+    if (
+        not isinstance(raw_modes, (list, tuple))
+        or not 1 <= len(raw_modes) <= CLIMATE_MAX_FAN_MODES
+    ):
+        return None
+    modes: list[str] = []
+    for raw_mode in raw_modes:
+        mode = _normalized_text(raw_mode)
+        if mode is None or len(mode.encode("utf-8")) > _CLIMATE_LIST_ITEM_MAX_BYTES:
+            return None
+        modes.append(mode)
+    return tuple(modes)
 
 
 def _finite_number(value: Any) -> float | None:
@@ -352,9 +419,10 @@ def _climate_value(
     state: State | None,
     *,
     temperature_unit: str | None,
+    template_version: str | None = None,
 ) -> AuxiliaryRuntimeValue:
     attributes = _state_attributes(state)
-    entity_available = _entity_available(state)
+    entity_available = climate_entity_available(state, template_version)
     key = auxiliary.key
 
     if key == "power_on" and auxiliary.kind == "number":
@@ -453,6 +521,42 @@ def _climate_value(
             state,
             supported=fan_supported,
             entity_available=entity_available,
+        )
+
+    if template_version == "2.1" and key == "fan_mode_count" and auxiliary.kind == "number":
+        # §8A.7: available only for a fully valid list of 1..6 modes.
+        fan_list = (
+            climate_fan_mode_list(state)
+            if fan_supported and entity_available
+            else None
+        )
+        return AuxiliaryRuntimeValue(
+            key=key,
+            kind="number",
+            supported=fan_supported,
+            available=fan_list is not None,
+            number=float(len(fan_list)) if fan_list is not None else 0.0,
+        )
+
+    if (
+        template_version == "2.1"
+        and key.startswith("fan_mode_")
+        and auxiliary.kind == "text"
+        and key[len("fan_mode_"):].isdigit()
+    ):
+        slot = int(key[len("fan_mode_"):])
+        fan_list = (
+            climate_fan_mode_list(state)
+            if fan_supported and entity_available
+            else None
+        )
+        available = fan_list is not None and 1 <= slot <= len(fan_list)
+        return AuxiliaryRuntimeValue(
+            key=key,
+            kind="text",
+            supported=fan_supported,
+            available=available,
+            text=fan_list[slot - 1] if available and fan_list is not None else "",
         )
 
     if key == "fan_mode_count" and auxiliary.kind == "number":
@@ -652,6 +756,70 @@ def _dehumidifier_value(
     )
 
 
+_DEHUMIDIFIER_FAN_KEYS = frozenset(
+    {"fan_option_kind", "fan_option", "fan_option_count"}
+    | {f"fan_option_{slot}" for slot in range(1, 7)}
+)
+
+
+def _dehumidifier_fan_value(
+    auxiliary: AuxiliaryValueManifest,
+    fan: AssociatedFan | None,
+) -> AuxiliaryRuntimeValue:
+    """Dehumidifier 2.1 associated fan values (§8B.6).
+
+    Without an associated fan, or with an available fan without valid
+    options, the values are unsupported. An unavailable associated fan keeps
+    them supported and unavailable.
+    """
+    key = auxiliary.key
+    unsupported = AuxiliaryRuntimeValue(
+        key=key, kind=auxiliary.kind, supported=False, available=False
+    )
+    if fan is None:
+        return unsupported
+    if not fan_available(fan.state):
+        return AuxiliaryRuntimeValue(
+            key=key, kind=auxiliary.kind, supported=True, available=False
+        )
+    options = fan_options(fan.state)
+    if options is None:
+        return unsupported
+
+    if key == "fan_option_kind" and auxiliary.kind == "text":
+        return AuxiliaryRuntimeValue(
+            key=key, kind="text", supported=True, available=True, text=options.kind
+        )
+    if key == "fan_option" and auxiliary.kind == "text":
+        current = options.current
+        return AuxiliaryRuntimeValue(
+            key=key,
+            kind="text",
+            supported=True,
+            available=current is not None,
+            text=current or "",
+        )
+    if key == "fan_option_count" and auxiliary.kind == "number":
+        return AuxiliaryRuntimeValue(
+            key=key,
+            kind="number",
+            supported=True,
+            available=True,
+            number=float(len(options.options)),
+        )
+    if auxiliary.kind == "text" and key[len("fan_option_"):].isdigit():
+        slot = int(key[len("fan_option_"):])
+        available = 1 <= slot <= len(options.options)
+        return AuxiliaryRuntimeValue(
+            key=key,
+            kind="text",
+            supported=True,
+            available=available,
+            text=options.options[slot - 1] if available else "",
+        )
+    return unsupported
+
+
 def resolve_auxiliary_runtime_values(
     control: ControlManifest,
     entity_id: str,
@@ -660,13 +828,14 @@ def resolve_auxiliary_runtime_values(
     template: str | None = None,
     template_version: str | None = None,
     temperature_unit: str | None = None,
+    fan: AssociatedFan | None = None,
 ) -> tuple[AuxiliaryRuntimeValue, ...]:
     """Resolve declared auxiliary values without changing primary state semantics."""
     values: list[AuxiliaryRuntimeValue] = []
     for auxiliary in control.auxiliary_values:
         if (
             template == "climate"
-            and template_version in ("1.0", "2.0")
+            and template_version in ("1.0", "2.0", "2.1")
             and entity_id.startswith("climate.")
         ):
             values.append(
@@ -674,15 +843,19 @@ def resolve_auxiliary_runtime_values(
                     auxiliary,
                     state,
                     temperature_unit=temperature_unit,
+                    template_version=template_version,
                 )
             )
             continue
         if (
             template == "dehumidifier"
-            and template_version == "2.0"
+            and template_version in ("2.0", "2.1")
             and entity_id.startswith("humidifier.")
         ):
-            values.append(_dehumidifier_value(auxiliary, state))
+            if template_version == "2.1" and auxiliary.key in _DEHUMIDIFIER_FAN_KEYS:
+                values.append(_dehumidifier_fan_value(auxiliary, fan))
+            else:
+                values.append(_dehumidifier_value(auxiliary, state))
             continue
         values.append(_resolve_auxiliary_value(auxiliary, entity_id, state))
     return tuple(values)

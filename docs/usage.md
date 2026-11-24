@@ -33,12 +33,13 @@ If the selected display is already configured, no second entry is created. If on
 ESP DialDisplay replaces MaTouch Controller (`matouch_controller`). A display that ran with MaTouch Controller and was updated to ESP DialDisplay firmware can keep its configuration.
 
 1. Install ESP DialDisplay. Keep the MaTouch Controller entry of the display.
-2. The old integration must not run the display's entities any more: disable the MaTouch Controller entry of the display. Otherwise the import form reports that the previous integration is still running the display's entities.
+2. The old integration must not run the display's entities any more. Either disable the MaTouch Controller entry of the display, or restart Home Assistant after the display runs ESP DialDisplay firmware: the MaTouch Controller entry then no longer finds the display and keeps retrying, without loading the entities. Otherwise the import form reports that the previous integration is still running the display's entities.
 3. Add the display to ESP DialDisplay as described above. When asked, keep **Import the configuration of the previous integration** selected and confirm.
 
 The import copies the device name, the page mappings and the configuration revision. The entity IDs and their history are kept. The names, areas and labels of the display device and of its page devices are copied. The import does not change the configuration revision and does not resend the configuration as a change: the display synchronizes as after any start.
 
 - The MaTouch Controller entry is not changed, disabled or deleted by the import. Delete it yourself after you have checked the display in ESP DialDisplay.
+- A device that you disabled yourself stays disabled after the import. Devices that are disabled only because the MaTouch Controller entry is disabled are imported as enabled.
 - If the old entry belongs to another unit or board, is incomplete, or has mappings that this display does not accept, the import is refused and nothing is changed. To add the display as a new device, delete the old entry first.
 - If ESP DialDisplay already has an entry for the display, no import takes place.
 - Clear the import option to add the display as a new device without the old configuration.
@@ -61,13 +62,28 @@ Each confirmed change is saved immediately. The menu stays open after each save,
 |---|---|---|---|
 | Lights 1.1 | Two slots, each saved on its own | `light`, `switch` | Required |
 | Scene Launcher 1.0 | Four slots, each saved on its own | `scene`, `script` | Required |
-| Climate 2.0 | One entity for the page | `climate` | Not used |
-| Dehumidifier 2.0 | One entity for the page | `humidifier` | Not used |
+| Climate 2.0, 2.1 | One entity for the page | `climate` | Not used |
+| Dehumidifier 2.0, 2.1 | One entity for the page | `humidifier` | Not used |
 
 - For a slot-based page, choose a slot to add, replace, rename or remove its mapping. Removing the last mapping leaves the page not configured.
 - For a Climate or Dehumidifier page, select the entity or use **Remove this control mapping**.
 - A display label has at most 8 characters: printable ASCII characters and the Romanian letters Ă, Â, Î, Ș, Ț in upper or lower case.
 - An incomplete edit is never saved.
+
+The template version is set by the display firmware; the [compatibility matrix](compatibility.md) lists the versions of each validated firmware. The integration supports both versions of Climate and Dehumidifier.
+
+### The fan of a Dehumidifier 2.1 page
+
+A Dehumidifier 2.1 page also controls the fan of the dehumidifier, without a separate mapping:
+
+- If the mapped `humidifier` entity belongs to a device that has exactly one enabled `fan` entity, the integration uses that fan for the page. If the device has no fan entity, more than one, or the humidifier entity has no device, the page shows no fan control.
+- The page shows the fan presets of that fan, or else its speed steps, up to 6 options. Selecting an option changes the fan entity in Home Assistant.
+- The fan is found again automatically when you change the mapping or when the entities of the device change. It is not saved in the page configuration.
+- To keep the display from controlling that fan, disable the fan entity in Home Assistant. A disabled entity is not used by Home Assistant either.
+
+### Climate 2.1
+
+A Climate 2.1 page adjusts the target temperature in every active mode when the climate entity has a single target temperature, including the heat/cool mode. An entity with a temperature range keeps the 2.0 behavior. A touch on the fan area opens a menu with the fan modes of the entity. With more than 6 fan modes, a touch selects the next mode, as in 2.0.
 
 ### Page headers and the device name
 
