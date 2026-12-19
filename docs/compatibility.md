@@ -5,7 +5,8 @@ See [Validated and supported](#validated-and-supported) for Home Assistant versi
 
 | Integration | Home Assistant | Protocol | Schema | Templates | Display firmware |
 |---|---|---|---|---|---|
-| 0.3.0 | 2026.11.2 | 1.0 | 1.0 | Lights 1.1, Climate 2.1, Dehumidifier 2.1, Scene Launcher 1.0 | 2026-11-23_oc2-mixed |
+| 0.4.0 | 2026.12.2 | 1.0 | 1.0 | Lights 2.0, Climate 2.1, Dehumidifier 2.1, Scene Launcher 1.0 | 2026-12-17_ot2b-mixed, 2026-12-17_ot2b-install |
+| 0.3.0 | 2026.11.2 | 1.0 | 1.0 | Lights 1.1, Climate 2.1, Dehumidifier 2.1, Scene Launcher 1.0 | 2026-11-23_oc2-mixed, 2026-11-23_oc2-install |
 | 0.2.0 | 2026.11.2 | 1.0 | 1.0 | Lights 1.1, Climate 2.0, Dehumidifier 2.0, Scene Launcher 1.0 | 2026-11-14_f3-mixed, 2026-11-14_f3-install |
 
 ## How to read it
@@ -21,7 +22,11 @@ A release with changed code does not inherit the rows of earlier versions. New r
 ## Validated and supported
 
 - **Validated:** a combination listed in the matrix above.
-- **Supported, not validated on a device:** Home Assistant from the minimum version declared in `hacs.json` (2026.11.0) up to the Home Assistant versions in the matrix row of your integration version. The automated test suite of the integration passes on Home Assistant 2026.11.0, but no display was tested with it.
+- **Supported, not validated on a device:** Home Assistant from the minimum version declared in `hacs.json` (2026.11.0) up to the Home Assistant versions in the matrix row of your integration version. No display was tested with these versions.
 - Home Assistant versions newer than the newest version in the matrix are neither validated nor declared supported.
 
 2026.11.0 is the first Home Assistant version with the Marketplace, the installation path described in the README. The Marketplace does not offer a release on a Home Assistant version older than the minimum declared in `hacs.json`.
+
+## Security
+
+Home Assistant versions before 2026.12.2 have security vulnerabilities that 2026.12.2 fixes. Use Home Assistant 2026.12.2 or a later release, even though the minimum for installing the integration is 2026.11.0.

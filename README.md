@@ -9,7 +9,8 @@ The display connects to Home Assistant through ESPHome. The integration does not
 
 ## Requirements
 
-- Home Assistant 2026.11.0 or newer, with the **Marketplace**. The combinations in the [compatibility matrix](docs/compatibility.md) are validated. Home Assistant from 2026.11.0 up to the versions in the matrix is supported, but not validated on a device; see [Validated and supported](docs/compatibility.md#validated-and-supported).
+- Home Assistant with the **Marketplace**. Home Assistant 2026.11.0 is the minimum version for installing the integration. It is not a statement that every later version works: the combinations in the [compatibility matrix](docs/compatibility.md) are validated, and Home Assistant from 2026.11.0 up to the versions in the matrix is supported, but not validated on a device; see [Validated and supported](docs/compatibility.md#validated-and-supported).
+- For security, use Home Assistant 2026.12.2 or a later release: Home Assistant versions before 2026.12.2 have security vulnerabilities that 2026.12.2 fixes. A later release is not validated until it appears in the matrix.
 - A GitHub account: the Marketplace asks you to connect GitHub before it adds a repository from a link.
 - An ESP DialDisplay with firmware from the compatibility matrix.
 
@@ -20,7 +21,7 @@ Do the steps in this order. The integration can only find a display that ESPHome
 ### 1. Add the display to ESPHome
 
 1. Connect the display to your Wi-Fi network (2.4 GHz only) from its **Configurare Wi-Fi** page. Home Assistant discovers it in **Settings → Devices & services**.
-2. Add the discovered ESPHome device. ESPHome asks for the encryption key: on the display, open the **Conectare Home Assistant** page and select **Arată cheia API**. The display shows the key as text and as a QR code that helps you copy it. The display texts are in Romanian.
+2. Add the discovered ESPHome device. ESPHome asks for the encryption key: on the display, open the **Conectare HA** page and select **Arată cheia API**. The display shows the key as text and as a QR code that helps you copy it. The display texts are in Romanian.
 3. Open the options of the new ESPHome entry and turn on **Allow the device to perform Home Assistant actions**.
 
 ### 2. Install the integration
@@ -46,7 +47,7 @@ ESP DialDisplay is the new name of MaTouch Controller (`matouch_controller`, rep
 
 ## Documentation
 
-- [Usage guide](docs/usage.md): adding a display, importing an existing configuration, configuring pages, active pages and page order, saved versus synchronized.
+- [Usage guide](docs/usage.md): adding a display, importing an existing configuration, configuring pages (including up to four lights on a Lights 2.0 page), active pages and page order, the screen at rest, saved versus synchronized.
 - [Compatibility matrix](docs/compatibility.md): validated versions.
 - [Known limitations](docs/limitations.md).
 

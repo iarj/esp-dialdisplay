@@ -60,6 +60,7 @@ Each confirmed change is saved immediately. The menu stays open after each save,
 
 | Template | What you configure | Entity domains | Display label |
 |---|---|---|---|
+| Lights 2.0 | Up to four slots, each saved on its own | `light`, `switch` | Required |
 | Lights 1.1 | Two slots, each saved on its own | `light`, `switch` | Required |
 | Scene Launcher 1.0 | Four slots, each saved on its own | `scene`, `script` | Required |
 | Climate 2.0, 2.1 | One entity for the page | `climate` | Not used |
@@ -70,7 +71,15 @@ Each confirmed change is saved immediately. The menu stays open after each save,
 - A display label has at most 8 characters: printable ASCII characters and the Romanian letters Ă, Â, Î, Ș, Ț in upper or lower case.
 - An incomplete edit is never saved.
 
-The template version is set by the display firmware; the [compatibility matrix](compatibility.md) lists the versions of each validated firmware. The integration supports both versions of Climate and Dehumidifier.
+The template version is set by the display firmware; the [compatibility matrix](compatibility.md) lists the versions of each validated firmware. The integration supports Lights 1.0, 1.1 and 2.0 and both versions of Climate and Dehumidifier.
+
+### Lights 2.0
+
+A Lights 2.0 page controls up to four lights or switches. Each slot is optional and is configured on its own, as on a Scene Launcher page; a page with at least one mapped slot is configured.
+
+- The page shows only the mapped slots, in slot order: one light in the center, two side by side, three with two on top and one below, four in a 2 × 2 grid. Each light has its brightness bar above its button.
+- The knob changes the brightness of the selected light by 5 % per step. Touch the bar of another dimmable light to select it.
+- When a display moves from Lights 1.1 to Lights 2.0 firmware, the mappings of slots 1 and 2 are kept; slots 3 and 4 start empty.
 
 ### The fan of a Dehumidifier 2.1 page
 
@@ -102,6 +111,24 @@ Select **Reconfigure** on the integration entry, then a page and a control. Only
 - At least one functional page must stay active. An inactive page keeps its mappings.
 - For the page order, enter every page slot exactly once, separated by commas, for example `2, 1, 3, 4`.
 - The display must be online. Home Assistant writes the value and reads it back. If the result cannot be confirmed, the integration does not retry the write automatically.
+
+## The screen at rest
+
+When nobody uses the display for some minutes, its screen goes to rest. By default it shows a clock; it can also turn off. Three settings of the ESPHome device of the display control this. The integration does not manage them; change them on the ESPHome device page in Home Assistant. Each value is stored on the display and kept after a restart.
+
+| Setting | Values | Default |
+|---|---|---|
+| **Repaus ecran** | Minutes without use before the screen goes to rest: 0 to 60; 0 means never | 3 |
+| **Ecran în repaus** | **Ceas**: a clock; **Stins**: the screen turns off | **Ceas** |
+| **Viteză ceas** | How slowly the clock moves: the time of one 1-pixel step, 16 to 200 ms. A higher value means a slower movement | 16 |
+
+- **The clock** shows the hour and minute in 24-hour format, dimmed, on black, and moves slowly across the screen. A change of **Viteză ceas** shows at once and does not close the clock.
+- **The time** comes from Home Assistant, with its time zone. After each start of the display, the clock appears only after the display has received the time from Home Assistant; until then the page stays on.
+- **Waking up on the display.** The first touch, knob turn or knob press only wakes the screen; it does not operate a control. The display returns to the last page, with the current state from Home Assistant.
+- **System pages** (**Stare sistem**, **Configurare Wi-Fi** and **Conectare HA**, opened by pressing the knob for 2 seconds) do not go to rest.
+- **Screen brightness from Home Assistant.** The **Luminozitate ecran** light entity of the ESPHome device is the screen. Turning it off turns the screen off, also while the clock is shown. Turning it on when it is off wakes the screen, shows the last page and starts the wait again. This includes a `light.turn_on` action that only sets the brightness, for example from an automation. While the light is on, a brightness change does not extend the wait, and while the clock is shown it keeps the clock.
+- **Readability at low brightness.** How low the brightness can be while the clock is still readable depends on the display hardware: about 20 % on the Elecrow CrowPanel 2.1", 16 % on the Makerfabs MaTouch 2.1" and 7 % on the VIEWE 2.1" knob display.
+- Messages and notifications do not wake the screen.
 
 ## Saved versus synchronized
 

@@ -1,6 +1,7 @@
 {
   "domain": "esp_dialdisplay",
   "name": "ESP DialDisplay",
+  "categories": ["buttons_remotes", "diy_makers.boards_hardware"],
   "codeowners": ["@iarj"],
   "config_flow": true,
   "dependencies": ["esphome"],
@@ -8,5 +9,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/iarj/esp-dialdisplay/issues",
   "requirements": [],
-  "version": "0.3.0"
+  "version": "0.4.0"
 }

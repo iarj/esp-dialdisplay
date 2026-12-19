@@ -24,6 +24,7 @@ from .manifest_model import (
     validate_dehumidifier_v2_page,
     validate_dehumidifier_v21_page,
     validate_lights_v1_page,
+    validate_lights_v2_page,
     validate_scene_launcher_v1_page,
 )
 from .mapping_core import (
@@ -180,7 +181,7 @@ def _replace_atomic_page_configuration(
 
 @dataclass(frozen=True)
 class LightsRuntimeConfigurationHandler:
-    """Lights 1.0 atomic / 1.1 optional policy over the same two controls."""
+    """Lights 1.0 atomic / 1.1 and 2.0 optional policy; 2.0 has four controls."""
 
     template: str = "lights"
     template_version: str = "1.0"
@@ -188,8 +189,14 @@ class LightsRuntimeConfigurationHandler:
     allow_mapping_removal: bool = False
     allow_partial_configuration: bool = False
 
+    def _validate_page(self, page: PageManifest) -> None:
+        if self.template_version == "2.0":
+            validate_lights_v2_page(page)
+        else:
+            validate_lights_v1_page(page)
+
     def controls(self, page: PageManifest) -> tuple[ControlManifest, ...]:
-        validate_lights_v1_page(page)
+        self._validate_page(page)
         return page.controls
 
     def is_configured(
@@ -198,7 +205,7 @@ class LightsRuntimeConfigurationHandler:
         mappings: list[dict[str, object]],
     ) -> bool:
         """Apply the explicit version's page configured criterion."""
-        validate_lights_v1_page(page)
+        self._validate_page(page)
         if self.allow_partial_configuration:
             return bool(_mapped_page_addresses(page, mappings))
         return _page_is_fully_mapped(page, mappings)
@@ -208,7 +215,7 @@ class LightsRuntimeConfigurationHandler:
         page: PageManifest,
         mappings: list[dict[str, Any]],
     ) -> None:
-        validate_lights_v1_page(page)
+        self._validate_page(page)
         # The common boundary validates addresses, domains, labels and duplicates.
         if not self.allow_partial_configuration:
             _validate_atomic_page_state(page, mappings, contract_name="Lights")
@@ -218,7 +225,7 @@ class LightsRuntimeConfigurationHandler:
         page: PageManifest,
         mappings: list[dict[str, Any]],
     ) -> list[dict[str, Any]]:
-        validate_lights_v1_page(page)
+        self._validate_page(page)
         if self.allow_partial_configuration:
             return mappings
         return _revalidate_atomic_page_state(page, mappings)
@@ -230,8 +237,8 @@ class LightsRuntimeConfigurationHandler:
         existing_mappings: list[dict[str, object]],
         page_mappings: list[dict[str, object]],
     ) -> list[dict[str, object]]:
-        """Atomically publish a valid zero, single or two-control candidate."""
-        validate_lights_v1_page(page)
+        """Atomically publish a valid page candidate of the version's policy."""
+        self._validate_page(page)
         replace = (
             _replace_optional_page_configuration
             if self.allow_partial_configuration
@@ -510,6 +517,10 @@ _RUNTIME_CONFIGURATION_HANDLERS: dict[
     ("lights", "1.0"): LightsRuntimeConfigurationHandler(),
     ("lights", "1.1"): LightsRuntimeConfigurationHandler(
         template_version="1.1", allow_mapping_removal=True,
+        allow_partial_configuration=True,
+    ),
+    ("lights", "2.0"): LightsRuntimeConfigurationHandler(
+        template_version="2.0", allow_mapping_removal=True,
         allow_partial_configuration=True,
     ),
     ("climate", "1.0"): ClimateRuntimeConfigurationHandler(),

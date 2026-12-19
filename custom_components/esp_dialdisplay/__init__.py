@@ -15,7 +15,7 @@ from homeassistant.exceptions import (
     ConfigEntryNotReady,
     ServiceValidationError,
 )
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 
 from .active_mask import (
@@ -95,6 +95,9 @@ from .transport import (
 __all__ = ["DOMAIN"]
 
 PLATFORMS = [Platform.SENSOR]
+# The integration is configured only through config entries (RFN-04, hassfest);
+# async_setup registers the device actions and reads no YAML configuration.
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 _LOGGER = logging.getLogger(__name__)
 
 

@@ -223,16 +223,24 @@ def _protocol_version(value: Any) -> str:
     return version
 
 
-def validate_lights_v1_page(page: PageManifest) -> None:
-    """Validate the shared compiled shape of explicit Lights 1.0 and 1.1."""
-    if page.template != "lights" or page.template_version not in {"1.0", "1.1"}:
-        raise ManifestError("Lights v1 requires template lights/1.0 or lights/1.1")
+def _validate_lights_page(
+    page: PageManifest, *, versions: frozenset[str], slots: frozenset[int], contract: str
+) -> None:
+    """Validate the compiled topology and the common control shape of Lights."""
+    if page.template != "lights" or page.template_version not in versions:
+        raise ManifestError(
+            f"{contract} requires template "
+            + " or ".join(f"lights/{version}" for version in sorted(versions))
+        )
 
-    if len(page.controls) != 2:
-        raise ManifestError("Lights v1 requires exactly 2 controls")
+    if len(page.controls) != len(slots):
+        raise ManifestError(f"{contract} requires exactly {len(slots)} controls")
 
-    if {control.control_slot for control in page.controls} != {1, 2}:
-        raise ManifestError("Lights v1 requires control slots 1 and 2")
+    if {control.control_slot for control in page.controls} != slots:
+        raise ManifestError(
+            f"{contract} requires control slots "
+            + ", ".join(str(slot) for slot in sorted(slots))
+        )
 
     expected_auxiliary = (AuxiliaryValueManifest("brightness", "number"),)
     for control in page.controls:
@@ -240,23 +248,43 @@ def validate_lights_v1_page(page: PageManifest) -> None:
             f"page_slot={control.page_slot},control_slot={control.control_slot}"
         )
         if control.function != "toggle":
-            raise ManifestError(f"Lights v1 requires toggle function for {context}")
+            raise ManifestError(f"{contract} requires toggle function for {context}")
         if control.state_kind != "binary":
-            raise ManifestError(f"Lights v1 requires binary state for {context}")
+            raise ManifestError(f"{contract} requires binary state for {context}")
         if set(control.allowed_domains) != {"switch", "light"} or len(
             control.allowed_domains
         ) != 2:
             raise ManifestError(
-                f"Lights v1 requires switch and light domains for {context}"
+                f"{contract} requires switch and light domains for {context}"
             )
         if not control.optimistic:
-            raise ManifestError(f"Lights v1 requires optimistic mode for {context}")
+            raise ManifestError(f"{contract} requires optimistic mode for {context}")
         if control.confirmation_timeout_ms != 2000:
-            raise ManifestError(f"Lights v1 requires 2000 ms timeout for {context}")
+            raise ManifestError(f"{contract} requires 2000 ms timeout for {context}")
         if control.auxiliary_values != expected_auxiliary:
             raise ManifestError(
-                f"Lights v1 requires brightness:number auxiliary value for {context}"
+                f"{contract} requires brightness:number auxiliary value for {context}"
             )
+
+
+def validate_lights_v1_page(page: PageManifest) -> None:
+    """Validate the shared compiled shape of explicit Lights 1.0 and 1.1."""
+    _validate_lights_page(
+        page,
+        versions=frozenset({"1.0", "1.1"}),
+        slots=frozenset({1, 2}),
+        contract="Lights v1",
+    )
+
+
+def validate_lights_v2_page(page: PageManifest) -> None:
+    """Validate Lights 2.0: the same control on four slots (Lights §8.6)."""
+    _validate_lights_page(
+        page,
+        versions=frozenset({"2.0"}),
+        slots=frozenset({1, 2, 3, 4}),
+        contract="Lights v2",
+    )
 
 
 def _validate_climate_page(page: PageManifest, version: str) -> None:
@@ -436,6 +464,7 @@ _RUNTIME_TEMPLATE_VALIDATORS: dict[
 ] = {
     ("lights", "1.0"): validate_lights_v1_page,
     ("lights", "1.1"): validate_lights_v1_page,
+    ("lights", "2.0"): validate_lights_v2_page,
     ("climate", "1.0"): validate_climate_v1_page,
     ("climate", "2.0"): validate_climate_v2_page,
     ("climate", "2.1"): validate_climate_v21_page,
