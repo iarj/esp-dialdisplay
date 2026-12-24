@@ -47,7 +47,7 @@ ESP DialDisplay is the new name of MaTouch Controller (`matouch_controller`, rep
 
 ## Documentation
 
-- [Usage guide](docs/usage.md): adding a display, importing an existing configuration, configuring pages (including up to four lights on a Lights 2.0 page), active pages and page order, the screen at rest, saved versus synchronized.
+- [Usage guide](docs/usage.md): adding a display, importing an existing configuration, configuring pages (including up to four lights, with white and colors, on a Lights 2.1 page), the knob, active pages and page order, the screen at rest, saved versus synchronized, the diagnostics file.
 - [Compatibility matrix](docs/compatibility.md): validated versions.
 - [Known limitations](docs/limitations.md).
 
@@ -55,7 +55,7 @@ The integration interface is available in English and Romanian.
 
 ## Support
 
-Report problems in the [issue tracker](https://github.com/iarj/esp-dialdisplay/issues). Include the Home Assistant version, the integration version and the display firmware version.
+Report problems in the [issue tracker](https://github.com/iarj/esp-dialdisplay/issues). Include the Home Assistant version, the integration version and the display firmware version. If the problem concerns one entity, the [diagnostics file](docs/usage.md#download-diagnostics) helps; read what it contains before you attach it.
 
 ## License
 

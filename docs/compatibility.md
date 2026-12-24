@@ -5,6 +5,7 @@ See [Validated and supported](#validated-and-supported) for Home Assistant versi
 
 | Integration | Home Assistant | Protocol | Schema | Templates | Display firmware |
 |---|---|---|---|---|---|
+| 0.5.0 | 2026.12.2 | 1.0 | 1.0 | Lights 2.1, Climate 2.1, Dehumidifier 2.1, Scene Launcher 1.0 | 2026-12-24_lc2-install |
 | 0.4.0 | 2026.12.2 | 1.0 | 1.0 | Lights 2.0, Climate 2.1, Dehumidifier 2.1, Scene Launcher 1.0 | 2026-12-17_ot2b-mixed, 2026-12-17_ot2b-install |
 | 0.3.0 | 2026.11.2 | 1.0 | 1.0 | Lights 1.1, Climate 2.1, Dehumidifier 2.1, Scene Launcher 1.0 | 2026-11-23_oc2-mixed, 2026-11-23_oc2-install |
 | 0.2.0 | 2026.11.2 | 1.0 | 1.0 | Lights 1.1, Climate 2.0, Dehumidifier 2.0, Scene Launcher 1.0 | 2026-11-14_f3-mixed, 2026-11-14_f3-install |

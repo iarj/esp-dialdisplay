@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cache
 import math
 from typing import Any
 
@@ -20,6 +21,7 @@ from homeassistant.components.humidifier.const import (
     HumidifierEntityFeature,
 )
 from homeassistant.core import State
+from homeassistant.util import color as color_util
 
 from .dehumidifier_fan import AssociatedFan, fan_available, fan_options
 from .manifest_model import (
@@ -278,6 +280,179 @@ def _brightness_value(entity_id: str, state: State | None) -> AuxiliaryRuntimeVa
         supported=True,
         available=True,
         number=brightness * 100.0 / 255.0,
+    )
+
+
+# Lights 2.1 (§8.8, D063): white and colors.
+_ATTR_COLOR_MODE = "color_mode"
+_ATTR_COLOR_TEMP_KELVIN = "color_temp_kelvin"
+_ATTR_MIN_COLOR_TEMP_KELVIN = "min_color_temp_kelvin"
+_ATTR_MAX_COLOR_TEMP_KELVIN = "max_color_temp_kelvin"
+_ATTR_HS_COLOR = "hs_color"
+_ATTR_RGBWW_COLOR = "rgbww_color"
+_COLOR_LIGHT_MODES = frozenset({"hs", "xy", "rgb", "rgbw", "rgbww"})
+# §8.8 pct. 2: the white limits of a light with colors only.
+_CONVERTED_WHITE_LIMITS = (2000, 6500)
+# How far a reported color may be from a converted white, in points of
+# saturation. The nearest color the page can send, hue 31 at full saturation,
+# is 5.5 points from the 2000 K white.
+_CONVERTED_WHITE_TOLERANCE = 4.0
+
+
+def _light_modes(entity_id: str, state: State | None) -> frozenset[str]:
+    """The supported color modes of one concrete light."""
+    if not entity_id.startswith("light.") or state is None:
+        return frozenset()
+    modes = _state_attributes(state).get(_ATTR_SUPPORTED_COLOR_MODES)
+    if not isinstance(modes, (list, tuple, set, frozenset)):
+        return frozenset()
+    return frozenset(_normalized_mode(mode) for mode in modes)
+
+
+def light_supports_hues(entity_id: str, state: State | None) -> bool:
+    """Return whether one concrete light has colors."""
+    return bool(_light_modes(entity_id, state) & _COLOR_LIGHT_MODES)
+
+
+def light_supports_white(entity_id: str, state: State | None) -> bool:
+    """Tunable white: its own, or converted by HA for a light with colors."""
+    modes = _light_modes(entity_id, state)
+    return "color_temp" in modes or bool(modes & _COLOR_LIGHT_MODES)
+
+
+def light_white_limits(entity_id: str, state: State | None) -> tuple[int, int] | None:
+    """Return the white limits in kelvin, or None without a usable white."""
+    if not light_supports_white(entity_id, state):
+        return None
+    if "color_temp" not in _light_modes(entity_id, state):
+        return _CONVERTED_WHITE_LIMITS
+    attributes = _state_attributes(state)
+    minimum = _finite_number(attributes.get(_ATTR_MIN_COLOR_TEMP_KELVIN))
+    maximum = _finite_number(attributes.get(_ATTR_MAX_COLOR_TEMP_KELVIN))
+    if minimum is None or maximum is None or not 0 < minimum <= maximum:
+        return None
+    return round(minimum), round(maximum)
+
+
+def _hs_point(hue: float, saturation: float) -> tuple[float, float]:
+    angle = math.radians(hue)
+    return saturation * math.cos(angle), saturation * math.sin(angle)
+
+
+@cache
+def _converted_whites() -> tuple[tuple[int, tuple[float, float]], ...]:
+    """The colors HA sends for the whites of a light with colors only."""
+    minimum, maximum = _CONVERTED_WHITE_LIMITS
+    return tuple(
+        (kelvin, _hs_point(*color_util.color_temperature_to_hs(kelvin)))
+        for kelvin in range(minimum, maximum + 1, 50)
+    )
+
+
+def _converted_white_kelvin(hs_color: tuple[float, float]) -> int | None:
+    """The white a color stands for, or None for a real color."""
+    point = _hs_point(*hs_color)
+    distance, kelvin = min(
+        (math.dist(point, white), kelvin) for kelvin, white in _converted_whites()
+    )
+    return kelvin if distance <= _CONVERTED_WHITE_TOLERANCE else None
+
+
+def _hs_color(state: State | None) -> tuple[float, float] | None:
+    raw = _state_attributes(state).get(_ATTR_HS_COLOR)
+    if not isinstance(raw, (list, tuple)) or len(raw) != 2:
+        return None
+    hue, saturation = _finite_number(raw[0]), _finite_number(raw[1])
+    if (
+        hue is None
+        or saturation is None
+        or not 0 <= hue <= 360
+        or not 0 <= saturation <= 100
+    ):
+        return None
+    return hue, saturation
+
+
+def _light_white_now(
+    entity_id: str,
+    state: State | None,
+) -> tuple[bool | None, int | None]:
+    """(white rather than color, its kelvin) of a light that is on.
+
+    None instead of the first value when the entity does not say. The white of
+    a light with colors only is a color for HA; it is recognized here, and its
+    kelvin is None when it cannot be estimated.
+    """
+    attributes = _state_attributes(state)
+    mode = _normalized_mode(attributes.get(_ATTR_COLOR_MODE))
+    if mode == "color_temp":
+        kelvin = _finite_number(attributes.get(_ATTR_COLOR_TEMP_KELVIN))
+        return True, round(kelvin) if kelvin is not None and kelvin > 0 else None
+    if mode == "white":
+        return True, None
+    if mode not in _COLOR_LIGHT_MODES:
+        return None, None
+    if "color_temp" in _light_modes(entity_id, state):
+        return False, None
+    hs_color = _hs_color(state)
+    kelvin = _converted_white_kelvin(hs_color) if hs_color is not None else None
+    if kelvin is None and mode == "rgbww":
+        # HA sends a white to such a light on its two white channels alone.
+        channels = attributes.get(_ATTR_RGBWW_COLOR)
+        if isinstance(channels, (list, tuple)) and len(channels) == 5:
+            return not any(channels[:3]) and any(channels[3:]), None
+    return kelvin is not None, kelvin
+
+
+def _light_color_value(
+    auxiliary: AuxiliaryValueManifest,
+    entity_id: str,
+    state: State | None,
+) -> AuxiliaryRuntimeValue:
+    """One white or color value of a Lights 2.1 control (Lights §8.8 pct. 2).
+
+    color_mode is supported only by a light that has both, white and colors;
+    a light with white only is always in white.
+    """
+    key = auxiliary.key
+    hues = light_supports_hues(entity_id, state)
+    white = light_supports_white(entity_id, state)
+    available = _entity_available(state)
+    lit = available and state is not None and state.state == "on"
+
+    if key in ("min_color_temp_kelvin", "max_color_temp_kelvin"):
+        # Also for a light that is off: the strip turns it on.
+        limits = light_white_limits(entity_id, state)
+        return _number_value(
+            key=key,
+            supported=white,
+            entity_available=available,
+            raw=None if limits is None else limits[key.startswith("max")],
+        )
+    if key == "hs_color":
+        color = _hs_color(state) if lit else None
+        return _text_value(
+            key=key,
+            supported=white,
+            entity_available=lit,
+            raw=None
+            if color is None
+            else f"{round(color[0]) % 360},{round(color[1])}",
+        )
+    is_white, kelvin = _light_white_now(entity_id, state) if lit else (None, None)
+    if key == "color_mode":
+        return _text_value(
+            key=key,
+            supported=hues,
+            entity_available=lit,
+            raw=None if is_white is None else ("white" if is_white else "color"),
+        )
+    if key == "color_temp_kelvin":
+        return _number_value(
+            key=key, supported=white, entity_available=lit, raw=kelvin
+        )
+    return AuxiliaryRuntimeValue(
+        key=key, kind=auxiliary.kind, supported=False, available=False
     )
 
 
@@ -856,6 +1031,13 @@ def resolve_auxiliary_runtime_values(
                 values.append(_dehumidifier_fan_value(auxiliary, fan))
             else:
                 values.append(_dehumidifier_value(auxiliary, state))
+            continue
+        if (
+            template == "lights"
+            and template_version == "2.1"
+            and auxiliary.key != "brightness"
+        ):
+            values.append(_light_color_value(auxiliary, entity_id, state))
             continue
         values.append(_resolve_auxiliary_value(auxiliary, entity_id, state))
     return tuple(values)

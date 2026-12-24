@@ -60,6 +60,8 @@ from homeassistant.helpers import config_validation as cv
 from .auxiliary import (
     auxiliary_value_supported,
     climate_unknown_with_valid_data,
+    light_supports_hues,
+    light_white_limits,
 )
 from .dehumidifier_fan import (
     FAN_OPTION_KIND_PRESET,
@@ -72,6 +74,7 @@ from .command import (
     CommandError,
     MappedCommand,
     RequestDeduplicator,
+    parse_hs_color,
     parse_mapped_command,
 )
 from .const import (
@@ -551,6 +554,39 @@ def _humidifier_target_humidity_action(
     )
 
 
+def _light_color_action(
+    command: MappedCommand,
+    state: Any,
+) -> tuple[str, str, dict[str, Any]]:
+    """Lights 2.1: one white or one color, in one action (Lights §8.8 pct. 3).
+
+    A light that is off is turned on by it. A light with colors only gets a
+    white too: Home Assistant converts it.
+    """
+    if command.value_key == "hs_color":
+        color = parse_hs_color(command.value_text)
+        if color is None or not light_supports_hues(command.entity_id, state):
+            raise ServiceValidationError(
+                f"{ERROR_INVALID_PAYLOAD}: hs_color is not supported by "
+                f"{command.entity_id}"
+            )
+        value: dict[str, Any] = {"hs_color": list(color)}
+    else:
+        limits = light_white_limits(command.entity_id, state)
+        requested = command.value_number
+        if (
+            limits is None
+            or requested is None
+            or not limits[0] <= round(requested) <= limits[1]
+        ):
+            raise ServiceValidationError(
+                f"{ERROR_INVALID_PAYLOAD}: color_temp_kelvin is not supported by "
+                f"{command.entity_id} or is outside its limits"
+            )
+        value = {"color_temp_kelvin": round(requested)}
+    return "light", SERVICE_TURN_ON, {ATTR_ENTITY_ID: command.entity_id, **value}
+
+
 def _action_for_command(
     hass: HomeAssistant,
     command: MappedCommand,
@@ -587,6 +623,19 @@ def _action_for_command(
             )
         service = SERVICE_TURN_OFF if state.state == STATE_ON else SERVICE_TURN_ON
         return domain, service, {ATTR_ENTITY_ID: command.entity_id}
+
+    if command.template == "lights" and command.command in (
+        SERVICE_TURN_ON,
+        SERVICE_TURN_OFF,
+    ):
+        return domain, command.command, {ATTR_ENTITY_ID: command.entity_id}
+
+    if (
+        command.template == "lights"
+        and command.command == "set_value"
+        and command.value_key in ("color_temp_kelvin", "hs_color")
+    ):
+        return _light_color_action(command, state)
 
     if domain == "climate" and command.command == "turn_on":
         raw_features = state.attributes.get("supported_features")

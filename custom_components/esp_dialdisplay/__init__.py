@@ -322,10 +322,22 @@ def _runtime_update_requires_reload(
     if manifest is None or sync is None or loaded_revision is None:
         return True
 
+    return (
+        effective.get(CONF_VALIDATED_CONFIG_HASH) != manifest.config_hash
+        or _loaded_configuration_changed(data, device_uid, sync, effective)
+    )
+
+
+def _loaded_configuration_changed(
+    data: DialDisplayData,
+    device_uid: str,
+    sync: EntryDisplaySync,
+    effective: dict[str, object],
+) -> bool:
+    """Return whether the entry no longer holds what this runtime was built from."""
     loaded_action = data.manifest_actions.get(device_uid)
     return (
-        effective.get(CONF_CONFIG_REVISION) != loaded_revision
-        or effective.get(CONF_VALIDATED_CONFIG_HASH) != manifest.config_hash
+        effective.get(CONF_CONFIG_REVISION) != data.config_revisions.get(device_uid)
         or effective.get(CONF_MAPPINGS) != sync.mappings
         # A Config Flow reassociation changes only the transport (HA §9.8 pt. 8).
         or (
@@ -555,6 +567,15 @@ async def async_setup_entry(
         _remove_sync_runtime(data, device_uid, sync)
         raise
     entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
+    if _loaded_configuration_changed(
+        data, device_uid, sync, effective_entry_data(entry)
+    ):
+        # RLC2-01 (HA UX apply pt. 4): a save made after this runtime read the
+        # entry had no listener to reload it. The reload waits for this setup
+        # and requests the hello itself. There is no await since the listener
+        # was added, so a later save reaches the listener instead.
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+        return True
     _schedule_setup_hello_request(hass, data, sync)
     return True
 
@@ -693,6 +714,12 @@ async def _async_setup_runtime(
             validate_runtime_manifest_templates(manifest)
         except ManifestError as err:
             raise ConfigEntryError("Runtime manifest is invalid") from err
+
+    # RLC2-01: the user can save while the manifest is awaited. Read the entry
+    # again, so the validation below keeps that save instead of writing back
+    # the older mappings. There is no await between here and the publication of
+    # the runtime.
+    effective = effective_entry_data(entry)
 
     try:
         if effective.get(CONF_VALIDATED_CONFIG_HASH) == manifest.config_hash:

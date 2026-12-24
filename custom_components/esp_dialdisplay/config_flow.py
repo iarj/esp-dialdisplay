@@ -1374,7 +1374,7 @@ class DialDisplayOptionsFlow(
             raise MappingError("Page configuration state is unavailable")
 
         if handler.allow_partial_configuration:
-            # Lights 1.1, 2.0 / Scene: one slot is the unit (§8.4, §8.6, §8C.2).
+            # Lights 1.1, 2.0, 2.1 / Scene: one slot is the unit (§8.4, §8.6, §8C.2).
             candidate = [
                 dict(current)
                 for current in self._page_candidate

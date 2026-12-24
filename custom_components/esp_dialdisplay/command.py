@@ -30,6 +30,11 @@ ERROR_UNMAPPED_CONTROL = "E_UNMAPPED_CONTROL"
 _BOOT_ID_PATTERN = re.compile(r"^[0-9a-f]{8}$")
 _REQUEST_ID_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9]{1,10}$")
 _VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+$")
+# Lights §8.8 pct. 2 (D063): "H,S", integers, H 0..359, S 0..100.
+_HS_COLOR_PATTERN = re.compile(r"^(0|[1-9][0-9]{0,2}),(0|[1-9][0-9]?|100)$", re.ASCII)
+# Lights §8.8 pct. 3: the values a Lights 2.1 page may set.
+_LIGHTS_SETTABLE_VALUES = ("brightness", "color_temp_kelvin", "hs_color")
+_VALUE_PARAMETERS = ("value_key", "value_number", "value_text")
 _PAGE_SLOT_MINIMUM = 1
 _PAGE_SLOT_MAXIMUM = 6
 _REQUEST_DEDUPLICATION_SECONDS = 60.0
@@ -103,6 +108,14 @@ class RequestDeduplicator:
 
         self._expires_at[key] = now + self._ttl_seconds
         return True
+
+
+def parse_hs_color(value: Any) -> tuple[int, int] | None:
+    """Return (hue, saturation) of a Lights 2.1 hs_color text, or None."""
+    match = _HS_COLOR_PATTERN.fullmatch(value) if isinstance(value, str) else None
+    if match is None or int(match[1]) > 359:
+        return None
+    return int(match[1]), int(match[2])
 
 
 def _required_string(payload: Mapping[str, Any], key: str) -> str:
@@ -296,6 +309,34 @@ def parse_mapped_command(
             raise CommandError(
                 ERROR_INVALID_PAYLOAD,
                 "Dehumidifier set_value requires target_humidity",
+            )
+        if (
+            page is not None
+            and page.template == "lights"
+            and page.template_version == "2.1"
+        ):
+            if value_key not in _LIGHTS_SETTABLE_VALUES:
+                raise CommandError(
+                    ERROR_INVALID_PAYLOAD,
+                    f"Lights set_value does not accept {value_key}",
+                )
+            if value_key == "hs_color" and parse_hs_color(value_text) is None:
+                raise CommandError(
+                    ERROR_INVALID_PAYLOAD,
+                    "hs_color value_text must be H,S with H 0..359 and S 0..100",
+                )
+    elif (
+        command in ("turn_on", "turn_off")
+        and page is not None
+        and page.template == "lights"
+        and page.template_version == "2.1"
+    ):
+        # Lights §8.8 pct. 3: explicit, so that "All" never turns on a light
+        # that was turned off meanwhile.
+        if any(key in payload for key in _VALUE_PARAMETERS):
+            raise CommandError(
+                ERROR_INVALID_PAYLOAD,
+                f"Lights {command} does not accept value parameters",
             )
     elif (
         command == "turn_on"

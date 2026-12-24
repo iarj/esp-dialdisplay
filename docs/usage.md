@@ -60,6 +60,7 @@ Each confirmed change is saved immediately. The menu stays open after each save,
 
 | Template | What you configure | Entity domains | Display label |
 |---|---|---|---|
+| Lights 2.1 | Up to four slots, each saved on its own | `light`, `switch` | Required |
 | Lights 2.0 | Up to four slots, each saved on its own | `light`, `switch` | Required |
 | Lights 1.1 | Two slots, each saved on its own | `light`, `switch` | Required |
 | Scene Launcher 1.0 | Four slots, each saved on its own | `scene`, `script` | Required |
@@ -71,7 +72,42 @@ Each confirmed change is saved immediately. The menu stays open after each save,
 - A display label has at most 8 characters: printable ASCII characters and the Romanian letters Ă, Â, Î, Ș, Ț in upper or lower case.
 - An incomplete edit is never saved.
 
-The template version is set by the display firmware; the [compatibility matrix](compatibility.md) lists the versions of each validated firmware. The integration supports Lights 1.0, 1.1 and 2.0 and both versions of Climate and Dehumidifier.
+The template version is set by the display firmware; the [compatibility matrix](compatibility.md) lists the versions of each validated firmware. The integration supports Lights 1.0, 1.1, 2.0 and 2.1 and both versions of Climate and Dehumidifier.
+
+### Lights 2.1
+
+A Lights 2.1 page controls up to four lights or switches, with brightness, white and colors. The slots are configured as on a Lights 2.0 page. When a display moves from Lights 2.0 to Lights 2.1 firmware, the mappings are kept.
+
+**The page** shows only the mapped slots, in slot order: one light on the whole page, two in halves, three or four in equal sectors.
+
+- Touch a sector to turn its light on or off.
+- A light with brightness has a band at the edge of the screen. Drag on the band to set the brightness directly, or touch it and then turn the knob. The band of a light that is off does nothing.
+- **Touch and hold a sector** for about half a second to open the screen of that light. A switch, or a light without brightness, has no band and no screen of its own.
+- **Toate**, in the center when at least two lights are mapped, turns off the lights that are on. If all of them are off, it turns all of them on. It skips unavailable lights and applies only to the current page.
+- A light with white or colors gives its sector its current color. The other lights use a fixed color for each position. A light that is off is shown darker, an unavailable one in gray, with **Offline**.
+
+**The screen of a light** has an on/off switch, the brightness dial, **−** and **+**, and **Înapoi** (back). What else it shows depends on the light:
+
+| The light supports | On its screen |
+|---|---|
+| Brightness only | The dial, without a strip |
+| White temperature | A strip from warm to cool white |
+| White temperature and colors, or colors only | A strip for white or for colors, and a button that switches between them |
+
+- White and color are sent when you lift your finger; brightness is sent while you drag, and a finger does not set it below 5 %.
+- On a light that is off, dragging the dial or touching the strip turns it on with the chosen value. The knob, **−** and **+** do nothing until it is on.
+- The knob adjusts the brightness by 5 % per step, down to 0, which turns the light off. After you touch the strip, it adjusts the white by 100 K or the color by 10° per step; touch the dial, **−** or **+** to return to brightness.
+- The display shows the value that the light reports. A lamp can report a white or a color slightly different from the one you chose.
+- The screen closes with **Înapoi**, with a short press of the knob, or after 10 seconds without a touch or a turn of the knob.
+
+Light effects and a separate white channel are not available.
+
+**A page without lights** shows a slow animation and a text:
+
+- **NECONFIGURAT** (not configured), **Adaugă lumini din Home Assistant** (add lights from Home Assistant): the display is synchronized and the page has no mapping. Map at least one light.
+- **Se așteaptă Home Assistant** (waiting for Home Assistant): the display has no connection to Home Assistant, is not synchronized yet, or runs firmware that the installed integration does not support. If the text stays, see [The display waits for Home Assistant](#the-display-waits-for-home-assistant).
+
+The **Strălucire lumini** switch of the ESPHome device turns the glow of the Lights 2.1 pages on or off. It is on by default.
 
 ### Lights 2.0
 
@@ -104,6 +140,25 @@ The header of a functional page follows the name of its child device. To change 
 
 Select **Reconfigure** on the integration entry, then a page and a control. Only that mapping changes. The other mappings stay as they are.
 
+## The knob
+
+This section applies to display firmware from 2026-12-24 or later. The firmware version starts with its date; see the [compatibility matrix](compatibility.md).
+
+- **Turn the knob** to change the page, in both directions, in the page order.
+- **Press the knob briefly** to go to the next page.
+- **Press the knob for 2 seconds** to open the system pages. There, turning the knob moves between them and a short press returns to your pages.
+- **To adjust a value**, touch it first: the band of a light, the target temperature or the target humidity. The knob then changes that value instead of the page. Turning on a dimmable light from its sector also starts the adjustment of its brightness.
+- **The adjustment ends** when you press the knob briefly, touch the screen outside the value, or do not turn the knob for a few seconds. A control you touch outside the value works as usual.
+- **In an open menu**, for example the modes of a Climate page, turning the knob moves a white outline through the options. The marked option is sent once: when you stop turning for a few seconds, press the knob, or touch the screen outside the options. You can also touch an option directly.
+- On a Lights 2.1 page, the knob works differently while [the screen of a light](#lights-21) is open.
+
+Two settings of the ESPHome device of the display control the knob. Each value is stored on the display and kept after a restart.
+
+| Setting | Values | Default |
+|---|---|---|
+| **Trepte pe pagină** | How many steps of the knob change one page: 1 to 3 | 1 |
+| **Închidere reglaj** | Seconds without turning before an adjustment ends or the marked option is sent: 3 to 8 | 3 |
+
 ## Active pages and page order
 
 **Active pages · device** and **Page order · device** change values stored on the display. They do not change mappings or the configuration revision.
@@ -114,15 +169,16 @@ Select **Reconfigure** on the integration entry, then a page and a control. Only
 
 ## The screen at rest
 
-When nobody uses the display for some minutes, its screen goes to rest. By default it shows a clock; it can also turn off. Three settings of the ESPHome device of the display control this. The integration does not manage them; change them on the ESPHome device page in Home Assistant. Each value is stored on the display and kept after a restart.
+When nobody uses the display for some minutes, its screen goes to rest. By default it shows a clock; it can also turn off. Four settings of the ESPHome device of the display control this. The integration does not manage them; change them on the ESPHome device page in Home Assistant. Each value is stored on the display and kept after a restart.
 
 | Setting | Values | Default |
 |---|---|---|
 | **Repaus ecran** | Minutes without use before the screen goes to rest: 0 to 60; 0 means never | 3 |
 | **Ecran în repaus** | **Ceas**: a clock; **Stins**: the screen turns off | **Ceas** |
 | **Viteză ceas** | How slowly the clock moves: the time of one 1-pixel step, 16 to 200 ms. A higher value means a slower movement | 16 |
+| **Culori ceas** | On: the clock changes its color each time it reaches the edge of the screen. Off: the clock stays gray | On |
 
-- **The clock** shows the hour and minute in 24-hour format, dimmed, on black, and moves slowly across the screen. A change of **Viteză ceas** shows at once and does not close the clock.
+- **The clock** shows the hour and minute in 24-hour format, on black, and moves slowly across the screen. A change of **Viteză ceas** or **Culori ceas** shows at once and does not close the clock.
 - **The time** comes from Home Assistant, with its time zone. After each start of the display, the clock appears only after the display has received the time from Home Assistant; until then the page stays on.
 - **Waking up on the display.** The first touch, knob turn or knob press only wakes the screen; it does not operate a control. The display returns to the last page, with the current state from Home Assistant.
 - **System pages** (**Stare sistem**, **Configurare Wi-Fi** and **Conectare HA**, opened by pressing the knob for 2 seconds) do not go to rest.
@@ -143,3 +199,24 @@ When the display is online, it synchronizes automatically. A change saved while 
 ## When a form reports that the configuration changed
 
 If the configuration changes in another window while a form is open, the form stops with **Configuration changed. Reopen the form.** Nothing is written by that form. Changes that were already saved are kept. Open the form again to continue.
+
+## The display waits for Home Assistant
+
+A Lights 2.1 page that keeps showing **Se așteaptă Home Assistant** has not received its configuration. Check, in this order:
+
+1. The display is online in the ESPHome integration, and **Allow the device to perform Home Assistant actions** is turned on in the options of its ESPHome entry.
+2. The display is added to ESP DialDisplay.
+3. The installed integration supports the display firmware. An integration that is older than the firmware rejects the display, and its entry shows an error. Lights 2.1 needs ESP DialDisplay 0.5.0 or later. Update the integration in the Marketplace, then restart Home Assistant.
+
+To avoid this, update the integration first and the display firmware after it.
+
+## Download diagnostics
+
+The diagnostics file helps to find out why an entity does not behave as expected on the display. To download it, go to **Settings → Devices & services → ESP DialDisplay**, open the menu of the display entry and select **Download diagnostics**.
+
+- **The file contains** the versions of the integration and of the display firmware, the page templates and, for each mapped control, the domain of its entity with its capabilities and limits, for example the color modes and the white range of a light.
+- **The integration does not add** entity IDs, names, labels, page titles, unit identifiers, IP addresses or keys.
+- **Mode names appear as the entity reports them:** the modes of a climate or humidifier entity and the presets of the fan of a dehumidifier. If you or another integration gave a mode a custom name, that name is in the file.
+- **Home Assistant adds its own information** to the file: details about your installation and the list of your custom integrations.
+
+Read the file before you share it.

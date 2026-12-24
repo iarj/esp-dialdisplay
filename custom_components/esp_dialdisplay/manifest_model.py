@@ -223,8 +223,24 @@ def _protocol_version(value: Any) -> str:
     return version
 
 
+_LIGHTS_BRIGHTNESS = (AuxiliaryValueManifest("brightness", "number"),)
+# Lights §8.8 pct. 2 (D063): white and colors, after brightness.
+_LIGHTS_COLOR = _LIGHTS_BRIGHTNESS + (
+    AuxiliaryValueManifest("color_mode", "text"),
+    AuxiliaryValueManifest("color_temp_kelvin", "number"),
+    AuxiliaryValueManifest("min_color_temp_kelvin", "number"),
+    AuxiliaryValueManifest("max_color_temp_kelvin", "number"),
+    AuxiliaryValueManifest("hs_color", "text"),
+)
+
+
 def _validate_lights_page(
-    page: PageManifest, *, versions: frozenset[str], slots: frozenset[int], contract: str
+    page: PageManifest,
+    *,
+    versions: frozenset[str],
+    slots: frozenset[int],
+    contract: str,
+    auxiliary: tuple[AuxiliaryValueManifest, ...] = _LIGHTS_BRIGHTNESS,
 ) -> None:
     """Validate the compiled topology and the common control shape of Lights."""
     if page.template != "lights" or page.template_version not in versions:
@@ -242,7 +258,6 @@ def _validate_lights_page(
             + ", ".join(str(slot) for slot in sorted(slots))
         )
 
-    expected_auxiliary = (AuxiliaryValueManifest("brightness", "number"),)
     for control in page.controls:
         context = (
             f"page_slot={control.page_slot},control_slot={control.control_slot}"
@@ -261,9 +276,11 @@ def _validate_lights_page(
             raise ManifestError(f"{contract} requires optimistic mode for {context}")
         if control.confirmation_timeout_ms != 2000:
             raise ManifestError(f"{contract} requires 2000 ms timeout for {context}")
-        if control.auxiliary_values != expected_auxiliary:
+        if control.auxiliary_values != auxiliary:
             raise ManifestError(
-                f"{contract} requires brightness:number auxiliary value for {context}"
+                f"{contract} requires the auxiliary values "
+                + ", ".join(f"{value.key}:{value.kind}" for value in auxiliary)
+                + f" for {context}"
             )
 
 
@@ -284,6 +301,17 @@ def validate_lights_v2_page(page: PageManifest) -> None:
         versions=frozenset({"2.0"}),
         slots=frozenset({1, 2, 3, 4}),
         contract="Lights v2",
+    )
+
+
+def validate_lights_v21_page(page: PageManifest) -> None:
+    """Validate Lights 2.1: 2.0 plus white and colors (Lights §8.8)."""
+    _validate_lights_page(
+        page,
+        versions=frozenset({"2.1"}),
+        slots=frozenset({1, 2, 3, 4}),
+        contract="Lights 2.1",
+        auxiliary=_LIGHTS_COLOR,
     )
 
 
@@ -465,6 +493,7 @@ _RUNTIME_TEMPLATE_VALIDATORS: dict[
     ("lights", "1.0"): validate_lights_v1_page,
     ("lights", "1.1"): validate_lights_v1_page,
     ("lights", "2.0"): validate_lights_v2_page,
+    ("lights", "2.1"): validate_lights_v21_page,
     ("climate", "1.0"): validate_climate_v1_page,
     ("climate", "2.0"): validate_climate_v2_page,
     ("climate", "2.1"): validate_climate_v21_page,

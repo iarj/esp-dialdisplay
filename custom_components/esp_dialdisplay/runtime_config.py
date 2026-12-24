@@ -24,6 +24,7 @@ from .manifest_model import (
     validate_dehumidifier_v2_page,
     validate_dehumidifier_v21_page,
     validate_lights_v1_page,
+    validate_lights_v21_page,
     validate_lights_v2_page,
     validate_scene_launcher_v1_page,
 )
@@ -181,7 +182,7 @@ def _replace_atomic_page_configuration(
 
 @dataclass(frozen=True)
 class LightsRuntimeConfigurationHandler:
-    """Lights 1.0 atomic / 1.1 and 2.0 optional policy; 2.0 has four controls."""
+    """Lights 1.0 atomic / 1.1, 2.0 and 2.1 optional policy; 2.x has four controls."""
 
     template: str = "lights"
     template_version: str = "1.0"
@@ -190,7 +191,9 @@ class LightsRuntimeConfigurationHandler:
     allow_partial_configuration: bool = False
 
     def _validate_page(self, page: PageManifest) -> None:
-        if self.template_version == "2.0":
+        if self.template_version == "2.1":
+            validate_lights_v21_page(page)
+        elif self.template_version == "2.0":
             validate_lights_v2_page(page)
         else:
             validate_lights_v1_page(page)
@@ -521,6 +524,10 @@ _RUNTIME_CONFIGURATION_HANDLERS: dict[
     ),
     ("lights", "2.0"): LightsRuntimeConfigurationHandler(
         template_version="2.0", allow_mapping_removal=True,
+        allow_partial_configuration=True,
+    ),
+    ("lights", "2.1"): LightsRuntimeConfigurationHandler(
+        template_version="2.1", allow_mapping_removal=True,
         allow_partial_configuration=True,
     ),
     ("climate", "1.0"): ClimateRuntimeConfigurationHandler(),
